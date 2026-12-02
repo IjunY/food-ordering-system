@@ -30,3 +30,7 @@ htmlcov/
 
 # Photos uploaded through the app (POST /api/uploads)
 /uploads/
+
+# Load tests: generated login tokens and run results (loadtest/README.md)
+loadtest/.tokens.json
+loadtest/results/

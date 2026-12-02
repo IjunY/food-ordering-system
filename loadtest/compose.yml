@@ -1,0 +1,18 @@
+# Load-test settings on top of docker-compose.yml (see loadtest/README.md):
+#
+#   docker compose -f docker-compose.yml -f loadtest/compose.yml up --build -d
+#
+# - Postgres loads pg_stat_statements, so loadtest/dbstats.py can list the
+#   queries that took the most time.
+# - The app runs with APP_ENV=loadtest and without the access log (one log line
+#   per request costs real CPU at hundreds of requests per second, and would be
+#   measured as if it were the app).
+services:
+  db:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+
+  app:
+    environment:
+      APP_ENV: loadtest
+    command:
+      ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

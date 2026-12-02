@@ -38,6 +38,15 @@ dev = [
     "pytest>=9.1.1",
     "ruff>=0.17.2",
 ]
+loadtest = [
+    "locust>=2.47.0",
+]
 
 [tool.mypy]
 plugins = ["pydantic.mypy"]
+
+# The load test's libraries (uv group "loadtest"): gevent has no type hints, and
+# CI does not install either
+[[tool.mypy.overrides]]
+module = ["locust", "locust.*", "gevent", "gevent.*"]
+ignore_missing_imports = true
