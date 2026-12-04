@@ -12,12 +12,16 @@ Student (everyone except the staff below), one lunch at a time:
   2. A stall's page: GET /vendors/{id}, GET /menu-items?vendor_id=...
   3. Picks food for 5-20 s, POST /orders, then POST /orders/{id}/pay-at-pickup
      (online payment is not simulated: never load-test LINE Pay's sandbox)
-  4. Waits for the food. Most of the time on the order page, which asks every
-     3 s (GET /orders/{id}, plus the catalog every 30 s); some of the time on the
-     home page, which asks every 5 s (step 1 again).
+  4. Waits for the food. Most of the time on the order page, which asks again
+     3 s after each answer (GET /orders/{id}, plus the catalog every 30 s); some
+     of the time on the home page, 5 s after each answer (step 1 again).
   5. Picks up, closes the app for 30-90 s, and orders again.
 
-VendorStaff (one per stall, fixed): the order board, every 4 s:
+Like the frontend, a screen asks again only after its last answer came back,
+and stops asking when a request fails until the person reloads (see
+Api.pause).
+
+VendorStaff (one per stall, fixed): the order board, 4 s after each refresh:
   GET /vendors/me, GET /menu-items?vendor_id=..., every page of today's orders
   (GET /orders?limit=200&offset=..., for the "orders today" count), and
   GET /orders?limit=200 for the board itself. It moves orders along like a
@@ -106,23 +110,26 @@ def write_flows(environment: Any, **_kwargs: Any) -> None:
         Path(out, "flows.txt").write_text(summary)
 
 
-class Paced:
-    """Waits like setInterval: the next check is due `every` seconds after the
-    last one was due, not after it finished. A slow response is not hidden by
-    asking less often (which is what a plain sleep after each request would do)."""
-
-    def __init__(self, every: float) -> None:
-        self.every = every
-        self.due = time.monotonic()
-
-    def wait(self) -> None:
-        self.due += self.every
-        gevent.sleep(max(0.0, self.due - time.monotonic()))
-
-
 class Api(FastHttpUser):
     abstract = True
     token = ""
+    failed = False  # a request on the current screen failed (see pause)
+
+    def pause(self, every: float) -> None:
+        """Waits before the screen checks again, the way the frontend does.
+
+        router.js starts a page's next timer only after the page has loaded
+        (render() clears the timers, awaits the page, and the page calls poll()
+        at the end), so the next check comes `every` seconds after the answer,
+        not on a fixed clock. When a request fails, the page throws before it
+        calls poll(), so it stops checking until the person reloads or moves on:
+        modelled as 10-30 s.
+        """
+        if self.failed:
+            self.failed = False
+            gevent.sleep(random.uniform(10, 30))
+        else:
+            gevent.sleep(every)
 
     def call(
         self, method: str, path: str, name: str | None = None, body: Any = None
@@ -140,11 +147,13 @@ class Api(FastHttpUser):
                 response.failure(
                     f"{response.status_code}: {(response.text or '')[:200]}"
                 )
+                self.failed = True
                 return None
             try:
                 return response.json() if response.text else {}
             except ValueError:
                 response.failure("response is not JSON")
+                self.failed = True
                 return None
 
 
@@ -232,10 +241,10 @@ class Student(Api):
             # Switch screens now and then; stay 20-60 s on each
             on_home = random.random() < HOME_SHARE
             screen_until = time.monotonic() + random.uniform(20, 60)
-            pace = Paced(HOME_PAGE_POLL if on_home else ORDER_PAGE_POLL)
             if not on_home:
                 self.catalog(force=True)
             while time.monotonic() < screen_until:
+                self.failed = False
                 if on_home:
                     mine = self.home_page()[1]
                     status = next(
@@ -250,7 +259,7 @@ class Student(Api):
                     flow("order placed -> ready seen", started)
                 if status in DONE:
                     return
-                pace.wait()
+                self.pause(HOME_PAGE_POLL if on_home else ORDER_PAGE_POLL)
         flow(
             "gave up waiting", started, error=f"not ready after {GIVE_UP_SECONDS:.0f} s"
         )
@@ -264,11 +273,11 @@ class VendorStaff(Api):
         self.vendor_id = int(next(_staff_vendors))
         self.token = TOKENS["staff"][str(self.vendor_id)]
         self.seen: dict[tuple[int, str], float] = {}  # (order id, status) -> first seen
-        self.pace = Paced(BOARD_POLL)
         self.catalog_at = 0.0
 
     @task
     def board(self) -> None:
+        self.failed = False
         # adminGetRestaurant
         self.call("GET", "/vendors/me")
         self.call(
@@ -299,7 +308,7 @@ class VendorStaff(Api):
             self.call("GET", "/menu-items")
             self.catalog_at = time.monotonic()
         self.advance(orders)
-        self.pace.wait()
+        self.pause(BOARD_POLL)
 
     def advance(self, orders: list[dict[str, Any]]) -> None:
         now = time.monotonic()

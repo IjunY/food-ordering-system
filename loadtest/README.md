@@ -163,7 +163,8 @@ What it showed:
 - **Photo uploads and the static frontend files.**
 - **More than one app process.** It measures the app exactly as the Dockerfile
   runs it today.
-- **Overlapping requests.** A browser's `setInterval` fires again even while
-  the last request is still waiting. A simulated user here waits for its
-  answer, though it does not then wait the full interval again (see `Paced`).
-  So when the app is overloaded, real browsers push even harder than this test.
+- **Impatient people.** The test checks again only after each answer, then
+  waits the interval, and stops checking after a failed request until the
+  person "reloads" 10-30 s later. That is what the frontend's code does
+  (`router.js` restarts a page's timer only once the page has loaded). Real
+  people under a slow app also tap refresh, which this does not model.

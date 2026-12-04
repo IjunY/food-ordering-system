@@ -36,10 +36,18 @@ PASSWORD = "loadtest-pass-1"
 def reset(session: Session) -> None:
     lt_users = "SELECT id FROM users WHERE student_id LIKE 'lt%'"
     lt_orders = f"SELECT id FROM orders WHERE user_id IN ({lt_users})"
+    # Deleting an order makes Postgres look for order_items still pointing at it.
+    # Without an index on order_items.order_id that is a full scan per deleted
+    # order (hours for 300,000 orders), so add one for the delete only and drop it
+    # again: the schema being measured must stay as it was.
+    session.execute(
+        text("CREATE INDEX lt_reset_order_items_order_id ON order_items (order_id)")
+    )
     session.execute(text(f"DELETE FROM payments WHERE order_id IN ({lt_orders})"))
     session.execute(text(f"DELETE FROM order_items WHERE order_id IN ({lt_orders})"))
     session.execute(text(f"DELETE FROM orders WHERE user_id IN ({lt_users})"))
     session.execute(text("DELETE FROM users WHERE student_id LIKE 'lt%'"))
+    session.execute(text("DROP INDEX lt_reset_order_items_order_id"))
     session.commit()
 
 
