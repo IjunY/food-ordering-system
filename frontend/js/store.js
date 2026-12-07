@@ -44,12 +44,37 @@ export const tourDone = {
 // 各身分的起始頁：管理員只管平台，不進店家頁
 export const homeOf = (role) => ({ customer: 'home', staff: 'admin-orders', admin: 'admin-platform' }[role] || 'login');
 
-// 一張訂單限一家餐廳：restaurant_id 不同就要先清空
-const EMPTY_CART = { restaurant_id: null, restaurant_name: '', items: [] };
+// 購物車可以同時放好幾家的餐點，依店家分組：{ stores: [{ restaurant_id, restaurant_name, items }] }
+// 一張訂單仍然只限一家：結帳時每家各自送出一張訂單、各自付款（見 pages/customer.js 的 C05）
+// stores 的順序＝最近加過東西的店在最前面
+const EMPTY_CART = { stores: [] };
+// 舊版購物車（只有一家：{ restaurant_id, restaurant_name, items }）讀出來時轉成新格式
+function normalizeCart(c) {
+  if (Array.isArray(c?.stores)) return { stores: c.stores.filter((s) => s.items?.length) };
+  if (c?.restaurant_id && c.items?.length) return { stores: [{ restaurant_id: c.restaurant_id, restaurant_name: c.restaurant_name, items: c.items }] };
+  return structuredClone(EMPTY_CART);
+}
 export const cart = {
-  get: () => read('cart', EMPTY_CART),
-  set: (c) => write('cart', c),
+  get: () => normalizeCart(read('cart', EMPTY_CART)),
+  set: (c) => write('cart', normalizeCart(c)),
   clear: () => write('cart', EMPTY_CART),
+  // 某一家的那一組（沒有就是 null）
+  store: (rid) => cart.get().stores.find((s) => s.restaurant_id === rid) || null,
+  // 改某一家的品項：items 空了就把這家拿掉；front＝移到最前面（剛加東西）
+  setStore(rid, name, items, { front = false } = {}) {
+    const c = cart.get();
+    const i = c.stores.findIndex((s) => s.restaurant_id === rid);
+    const group = { restaurant_id: rid, restaurant_name: name ?? c.stores[i]?.restaurant_name ?? '', items };
+    if (i >= 0) c.stores.splice(i, 1);
+    if (items.length) {
+      if (front || i < 0) c.stores.unshift(group);
+      else c.stores.splice(i, 0, group);
+    }
+    cart.set(c);
+  },
+  clearStore: (rid) => cart.set({ stores: cart.get().stores.filter((s) => s.restaurant_id !== rid) }),
 };
-export const cartCount = (c) => c.items.reduce((s, i) => s + i.qty, 0);
-export const cartTotal = (c) => c.items.reduce((s, i) => s + i.qty * i.unit_price, 0);
+// 傳整台購物車（{ stores }）或某一家的那一組（{ items }）都可以
+const linesOf = (c) => c?.items ?? c?.stores?.flatMap((s) => s.items) ?? [];
+export const cartCount = (c) => linesOf(c).reduce((s, i) => s + i.qty, 0);
+export const cartTotal = (c) => linesOf(c).reduce((s, i) => s + i.qty * i.unit_price, 0);

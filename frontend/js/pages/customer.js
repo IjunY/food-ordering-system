@@ -2,7 +2,7 @@
 import { api, USE_MOCK } from '../api.js';
 import { t, setLang } from '../i18n.js';
 import { session, cart, cartCount, cartTotal, homeOf } from '../store.js';
-import { actions, forms, inputs, navigate, rerender, poll, toast, confirmDialog } from '../router.js';
+import { actions, forms, inputs, navigate, rerender, poll, toast } from '../router.js';
 import { icon } from '../icons.js';
 import * as C from '../components.js';
 import { maybeStartTour } from '../tour.js';
@@ -316,7 +316,7 @@ function restaurantListHtml() {
   const c = cart.get();
   const list = home.list.filter((r) => (home.location === 'all' || r.area === home.location) && (!q || r.name.toLowerCase().includes(q)));
   return list.length
-    ? list.map((r) => C.StallCard(r, c.restaurant_id === r.id ? cartCount(c) : 0)).join('')
+    ? list.map((r) => C.StallCard(r, cartCount(c.stores.find((x) => x.restaurant_id === r.id)))).join('')
     : `<li class="empty">${esc(t('home.empty'))}</li>`;
 }
 
@@ -360,9 +360,11 @@ export async function restaurantPage({ rid }) {
   const canOrder = r.is_open && r.is_accepting_orders;
   const cat = selectedCategory[rid] ?? menu.categories[0]?.id;
   const items = menu.categories.find((c) => c.id === cat)?.items ?? [];
-  const c = cart.get();
-  const mine = c.restaurant_id === rid ? c.items : [];
+  // 購物車裡這家的品項（別家的不影響這頁）
+  const mine = cart.store(rid)?.items ?? [];
   const inCart = (id) => mine.filter((i) => i.menu_item_id === id).reduce((s, i) => s + i.qty, 0);
+  const quickQty = (i) => mine.find(isDefaultLine(i))?.qty ?? 0;
+  menuCache[rid] = { r, items: menu.categories.flatMap((x) => x.items) };
   const closedText = r.is_open ? t('restaurant.paused') : t('restaurant.closed_now', { hours: r.opening_hours_label });
   if (canOrder) {
     poll(async () => {
@@ -387,11 +389,42 @@ export async function restaurantPage({ rid }) {
       </section>
       ${canOrder ? '' : C.Note({ text: closedText })}
       ${C.Tabs(menu.categories.map((x) => ({ name: x.name, selected: x.id === cat, action: 'menu-category', data: { rid, cat: x.id } })), { sticky: true, label: r.name })}
-      <ul class="igrid">${items.map((i) => C.ItemCard(i, rid, { inCart: inCart(i.id), canOrder })).join('') || `<li class="empty">${esc(t('menu.empty'))}</li>`}</ul>
+      <ul class="igrid">${items.map((i) => C.ItemCard(i, rid, { inCart: inCart(i.id), canOrder, quickQty: quickQty(i) })).join('') || `<li class="empty">${esc(t('menu.empty'))}</li>`}</ul>
     </main>
-    ${c.items.length ? `<div class="dock">${C.Cta({ label: `${t('menu.checkout')} · ${t('cart.count', { n: cartCount(c) })}`, figure: money(cartTotal(c)), href: 'cart' })}</div>` : ''}`);
+    ${mine.length ? `<div class="dock">${C.Cta({ label: `${t('menu.checkout')} · ${t('cart.count', { n: cartCount({ items: mine }) })}`, figure: money(cartTotal({ items: mine })), href: 'cart' })}</div>` : ''}`);
 }
 actions['menu-category'] = (d) => { selectedCategory[d.rid] = d.cat; rerender(); };
+
+// 菜單卡片上直接加減：用預設規格（每個必選群組的第一個選項，跟品項頁一打開的預設一樣；選填的都不選），
+// 加減的是購物車裡「預設規格、沒備註」的那一行。要換規格或寫備註就點卡片進品項頁，那會是另外一行
+const menuCache = {}; // rid → { r, items }：攤位頁載入時記下，加減時不用再打 API
+const defaultChoices = (item) => item.option_groups.filter((g) => g.required && g.choices.length)
+  .map((g) => ({ id: `${g.id}:${g.choices[0].id}`, label: g.choices[0].label, price_delta: g.choices[0].price_delta }));
+const sameIds = (a, b) => [...a].sort().join() === [...b].sort().join();
+const isDefaultLine = (item) => (l) => l.menu_item_id === item.id && !l.note && sameIds(l.option_ids || [], defaultChoices(item).map((x) => x.id));
+const newLineId = () => Math.random().toString(36).slice(2, 10);
+actions['quick-add'] = async (d) => {
+  const cached = menuCache[d.rid];
+  const { r, item } = cached ? { r: cached.r, item: cached.items.find((i) => i.id === d.iid) } : await loadItem(d.rid, d.iid);
+  if (!item) return;
+  const delta = Number(d.delta);
+  const items = [...(cart.store(r.id)?.items ?? [])];
+  let line = items.find(isDefaultLine(item));
+  if (!line) {
+    if (delta < 0) return;
+    if (!(r.is_open && r.is_accepting_orders) || item.is_sold_out || item.is_available === false) return;
+    const chosen = defaultChoices(item);
+    line = {
+      line_id: newLineId(), menu_item_id: item.id, name: item.name,
+      option_ids: chosen.map((x) => x.id), options_label: C.optionsText(chosen.map((x) => x.label)),
+      unit_price: item.price + chosen.reduce((s, x) => s + x.price_delta, 0), qty: 0, note: '',
+    };
+    items.push(line);
+  }
+  line.qty = Math.max(0, Math.min(20, line.qty + delta));
+  cart.setStore(r.id, r.name, items.filter((i) => i.qty > 0), { front: delta > 0 });
+  rerender();
+};
 
 // ======================= C04 品項 =======================
 const itemDraft = {}; // `${rid}/${iid}` → { sel: { groupId: [choiceId] }, qty, note }
@@ -468,31 +501,32 @@ actions['add-to-cart'] = async (d) => {
   const { r, item } = await loadItem(d.rid, d.iid);
   const key = `${d.rid}/${d.iid}`;
   const draft = itemDraft[key];
-  let c = cart.get();
-  if (c.restaurant_id && c.restaurant_id !== r.id && c.items.length) {
-    if (!(await confirmDialog(t('cart.switch_confirm', { name: c.restaurant_name })))) return;
-    cart.clear();
-    c = cart.get();
-  }
+  // 購物車可以放好幾家：加到這家那一組，別家的不動
   const chosen = item.option_groups.flatMap((g) => g.choices.filter((ch) => draft.sel[g.id].includes(ch.id)).map((ch) => ({ id: `${g.id}:${ch.id}`, label: ch.label })));
-  c.restaurant_id = r.id;
-  c.restaurant_name = r.name;
-  c.items.push({
-    line_id: Math.random().toString(36).slice(2, 10), menu_item_id: item.id, name: item.name,
+  const line = {
+    line_id: newLineId(), menu_item_id: item.id, name: item.name,
     option_ids: chosen.map((x) => x.id), options_label: C.optionsText(chosen.map((x) => x.label)),
     unit_price: unitPrice(item, draft), qty: draft.qty, note: draft.note.trim(),
-  });
-  cart.set(c);
+  };
+  const items = [...(cart.store(r.id)?.items ?? [])];
+  // 同品項、同規格、同備註的併成一行（菜單卡片加減的也是這一行）
+  const same = items.find((l) => l.menu_item_id === line.menu_item_id && l.note === line.note && sameIds(l.option_ids, line.option_ids));
+  if (same) same.qty = Math.min(20, same.qty + line.qty);
+  else items.push(line);
+  cart.setStore(r.id, r.name, items, { front: true });
   delete itemDraft[key];
   toast(t('cart.added'));
   navigate(`r-${r.id}`);
 };
 
-// ======================= C05 確認訂單 =======================
-const checkout = { pickup_type: 'asap', pickup_time: null, hours: [] };
+// ======================= C05 購物車：依店家分組，每家各自結帳 =======================
+// 購物車可以同時放好幾家；一張訂單仍然只限一家，所以每家有自己的取餐時間和「結帳這家」，
+// 結完一家（付款後）只清掉那一家，其他家留在購物車
+const checkouts = {}; // rid → { pickup_type, pickup_time, hours }
+const checkoutOf = (rid) => (checkouts[rid] ??= { pickup_type: 'asap', pickup_time: null, hours: [] });
 
 // 預約時段的下拉選單：依日期分組（今天／明天），每 15 分鐘一個
-function slotSelect(slots, selected, hours) {
+function slotSelect(rid, slots, selected, hours) {
   const rule = hours.length ? t('cart.slot_rule_hours', { hours: hoursText(hours) }) : t('cart.slot_rule');
   if (!slots.length) return `<div class="slotpick"><small>${esc(t('cart.no_slots', { hours: hoursText(hours) }))}</small></div>`;
   const days = [];
@@ -502,84 +536,113 @@ function slotSelect(slots, selected, hours) {
     days.at(-1).slots.push(s);
   }
   return `<div class="slotpick">
-    <label class="lab" for="pickup-slot">${esc(t('cart.pick_slot'))}</label>
-    <select id="pickup-slot" class="num" data-input="pickup-slot">
+    <label class="lab" for="pickup-slot-${esc(rid)}">${esc(t('cart.pick_slot'))}</label>
+    <select id="pickup-slot-${esc(rid)}" class="num" data-input="pickup-slot" data-rid="${esc(rid)}">
       ${days.map((g) => `<optgroup label="${esc(g.label)}">${g.slots.map((s) => `<option value="${esc(s)}"${s === selected ? ' selected' : ''}>${hhmm(s)}</option>`).join('')}</optgroup>`).join('')}
     </select>
     <small>${esc(rule)}</small>
   </div>`;
 }
 
-function cartLine(line) {
+function cartLine(rid, line) {
   const meta = [line.options_label, line.note ? t('cart.note_prefix') + line.note : ''].filter(Boolean);
   return `<li class="line">
     <span class="nm">${esc(line.name)}${meta.map((m) => `<span class="lopt">${esc(m)}</span>`).join('')}</span>
-    ${C.QtyStepper({ qty: line.qty, action: 'cart-qty', data: { line: line.line_id } })}
+    ${C.QtyStepper({ qty: line.qty, action: 'cart-qty', data: { rid, line: line.line_id }, max: 20 })}
     <span class="sub">${unit(line.unit_price * line.qty)}</span>
   </li>`;
 }
 
+// 一家店那一組：店名、品項、小計、取餐時間、結帳這家
+function storeGroup(g, r, wait) {
+  const rid = g.restaurant_id;
+  const co = checkoutOf(rid);
+  const total = cartTotal(g);
+  const head = `<div class="sec cgroup__head"><h2><a class="textlink" href="#r-${esc(rid)}">${esc(r?.name || g.restaurant_name)}</a></h2>
+    <span class="aside">${r ? `${esc(r.location)} · ` : ''}${esc(t('cart.count', { n: cartCount(g) }))}</span></div>`;
+  const lines = `<ul class="linelist">${g.items.map((l) => cartLine(rid, l)).join('')}</ul>
+    <div class="sum"><span>${esc(t('cart.subtotal'))}</span><b>${money(total)}</b></div>`;
+  if (!r) return `<section class="cgroup" aria-label="${esc(g.restaurant_name)}">${head}${lines}${C.Note({ text: t('cart.store_missing'), kind: 'err' })}</section>`;
+  const open = r.is_open && r.is_accepting_orders;
+  // 店家的可預約時段（沒設＝全天）；結帳時也要用，所以記在這家的 checkout
+  co.hours = r.pickup_hours || [];
+  const slots = pickupSlots(Date.now(), co.hours);
+  if (!r.allow_scheduled_pickup && co.pickup_type === 'scheduled') Object.assign(co, { pickup_type: 'asap', pickup_time: null });
+  const scheduled = co.pickup_type === 'scheduled';
+  if (scheduled && !slots.includes(co.pickup_time)) co.pickup_time = slots[0] ?? null;
+  const pickup = open ? `<fieldset class="ogroup">
+      <legend>${esc(t('cart.pickup_time'))}</legend>
+      <div role="radiogroup" aria-label="${esc(t('cart.pickup_time'))}">
+        ${C.Choice({ label: t('cart.asap'), aside: wait ? t('cart.around', { time: hhmm(wait.estimated_ready_at) }) : '', selected: !scheduled, action: 'pickup-type', data: { rid, type: 'asap' } })}
+        ${C.Choice({ label: t('cart.scheduled'), aside: r.allow_scheduled_pickup ? '' : t('cart.scheduled_off'), selected: scheduled, action: 'pickup-type', data: { rid, type: 'scheduled' }, disabled: !r.allow_scheduled_pickup })}
+      </div>
+      ${scheduled ? slotSelect(rid, slots, co.pickup_time, co.hours) : ''}
+    </fieldset>` : C.Note({ text: t('cart.store_closed') });
+  return `<section class="cgroup" style="--sc:${C.tint(rid)}" aria-label="${esc(r.name)}">
+    ${head}${lines}${pickup}
+    <div class="cgroup__cta">${C.Cta({ label: t('cart.checkout_store'), figure: money(total), action: 'checkout', data: { rid }, disabled: !open })}</div>
+  </section>`;
+}
+
 export async function cartPage() {
   const c = cart.get();
-  if (!c.items.length) {
-    return phone(`${C.TopBar({ title: t('cart.review'), back: true })}
-      <main class="main"><div class="empty">${esc(t('cart.empty'))}<br><a class="textlink" href="#home">${esc(t('cart.browse'))}</a></div></main>`);
+  if (!c.stores.length) {
+    return phone(`${C.TopBar({ title: t('cart.title') })}
+      <main class="main"><div class="empty">${esc(t('cart.empty'))}<br><a class="textlink" href="#home">${esc(t('cart.browse'))}</a></div></main>
+      ${C.BottomNav({ active: 'cart' })}`);
   }
-  const [r, wait] = await Promise.all([api.getRestaurant(c.restaurant_id), api.getWaitEstimate(c.restaurant_id)]);
-  const total = cartTotal(c);
-  // 店家的可預約時段（沒設＝全天）；結帳時也要用，所以記在 checkout
-  checkout.hours = r.pickup_hours || [];
-  const slots = pickupSlots(Date.now(), checkout.hours);
-  if (!r.allow_scheduled_pickup && checkout.pickup_type === 'scheduled') Object.assign(checkout, { pickup_type: 'asap', pickup_time: null });
-  const scheduled = checkout.pickup_type === 'scheduled';
-  if (scheduled && !slots.includes(checkout.pickup_time)) checkout.pickup_time = slots[0];
-  return phone(`${C.TopBar({ title: t('cart.review'), back: true })}
+  // 每家的店家資料和等候時間一起抓；某一家抓不到（被刪掉了）不影響其他家
+  const info = await Promise.all(c.stores.map((g) => Promise.all([
+    api.getRestaurant(g.restaurant_id).catch(() => null),
+    api.getWaitEstimate(g.restaurant_id).catch(() => null),
+  ])));
+  const many = c.stores.length > 1;
+  return phone(`${C.TopBar({ title: t('cart.title') })}
     <main class="main">
-      <div class="meta"><span>${esc(c.restaurant_name)} · ${esc(r.location)}</span>${C.SampleTag()}</div>
-      <div class="sec"><h2>${esc(t('cart.lines'))}</h2><span class="aside">${esc(t('cart.count', { n: cartCount(c) }))}</span></div>
-      <ul class="linelist">${c.items.map(cartLine).join('')}</ul>
-      <div class="sum"><span>${esc(t('cart.total'))}</span><b>${money(total)}</b></div>
-      <fieldset class="ogroup">
-        <legend>${esc(t('cart.pickup_time'))}</legend>
-        <div role="radiogroup" aria-label="${esc(t('cart.pickup_time'))}">
-          ${C.Choice({ label: t('cart.asap'), aside: t('cart.around', { time: hhmm(wait.estimated_ready_at) }), selected: !scheduled, action: 'pickup-type', data: { type: 'asap' } })}
-          ${C.Choice({ label: t('cart.scheduled'), aside: r.allow_scheduled_pickup ? '' : t('cart.scheduled_off'), selected: scheduled, action: 'pickup-type', data: { type: 'scheduled' }, disabled: !r.allow_scheduled_pickup })}
-        </div>
-        ${scheduled ? slotSelect(slots, checkout.pickup_time, checkout.hours) : ''}
-      </fieldset>
+      <div class="meta"><span>${esc(many ? `${t('cart.stores', { n: c.stores.length })} · ${t('cart.count', { n: cartCount(c) })}` : t('cart.count', { n: cartCount(c) }))}</span>${C.SampleTag()}</div>
+      ${many ? C.Note({ text: t('cart.split_note') }) : ''}
+      ${c.stores.map((g, i) => storeGroup(g, ...info[i])).join('')}
       ${C.Note({ text: t('cart.mock_note') })}
     </main>
-    <div class="dock">${C.Cta({ label: t('cart.checkout'), figure: money(total), action: 'checkout' })}</div>`);
+    ${C.BottomNav({ active: 'cart' })}`);
 }
 actions['cart-qty'] = (d) => {
-  const c = cart.get();
-  const line = c.items.find((i) => i.line_id === d.line);
-  line.qty += Number(d.delta);
-  c.items = c.items.filter((i) => i.qty > 0);
-  if (!c.items.length) { cart.clear(); } else cart.set(c);
+  const g = cart.store(d.rid);
+  const line = g?.items.find((i) => i.line_id === d.line);
+  if (!line) { rerender(); return; }
+  line.qty = Math.max(0, Math.min(20, line.qty + Number(d.delta)));
+  cart.setStore(g.restaurant_id, g.restaurant_name, g.items.filter((i) => i.qty > 0));
   rerender();
 };
-actions['pickup-type'] = (d) => { checkout.pickup_type = d.type; if (d.type === 'asap') checkout.pickup_time = null; rerender(); };
-inputs['pickup-slot'] = (el) => { checkout.pickup_time = el.value; };
-actions.checkout = async (_, el) => {
+actions['pickup-type'] = (d) => {
+  const co = checkoutOf(d.rid);
+  co.pickup_type = d.type;
+  if (d.type === 'asap') co.pickup_time = null;
+  rerender();
+};
+inputs['pickup-slot'] = (el) => { checkoutOf(el.dataset.rid).pickup_time = el.value; };
+actions.checkout = async (d, el) => {
+  const co = checkoutOf(d.rid);
   // 在這頁停太久，選的時段可能已經不到 30 分鐘後了：請顧客重選
-  if (checkout.pickup_type === 'scheduled' && !slotAllowed(checkout.pickup_time, Date.now(), checkout.hours)) {
+  if (co.pickup_type === 'scheduled' && !slotAllowed(co.pickup_time, Date.now(), co.hours)) {
     // 沒有時段可選（店家今天、明天的可預約時段都過了）時另外說
-    toast(t(checkout.pickup_time ? 'cart.slot_expired' : 'cart.no_slot_toast'));
+    toast(t(co.pickup_time ? 'cart.slot_expired' : 'cart.no_slot_toast'));
     rerender();
     return;
   }
+  const g = cart.store(d.rid);
+  if (!g) { rerender(); return; }
   el.disabled = true;
   el.setAttribute('aria-busy', 'true');
-  const c = cart.get();
   try {
+    // 只送這一家：一張訂單一家店
     const order = await api.createOrder({
-      restaurant_id: c.restaurant_id,
-      items: c.items.map((i) => ({ menu_item_id: i.menu_item_id, qty: i.qty, option_ids: i.option_ids, note: i.note })),
-      pickup_type: checkout.pickup_type,
-      pickup_time: checkout.pickup_type === 'scheduled' ? checkout.pickup_time : null,
+      restaurant_id: g.restaurant_id,
+      items: g.items.map((i) => ({ menu_item_id: i.menu_item_id, qty: i.qty, option_ids: i.option_ids, note: i.note })),
+      pickup_type: co.pickup_type,
+      pickup_time: co.pickup_type === 'scheduled' ? co.pickup_time : null,
     });
-    Object.assign(checkout, { pickup_type: 'asap', pickup_time: null });
+    delete checkouts[d.rid];
     navigate(`pay-${order.id}`);
   } finally { if (el.isConnected) { el.disabled = false; el.removeAttribute('aria-busy'); } }
 };
@@ -607,7 +670,7 @@ export async function payPage({ oid }) {
         ${list.map((m) => C.OptRow({ label: m.label, sub: m.hint, ic: METHOD_ICON[m.method] || 'wallet', selected: m.method === payState.method, action: 'pick-method', data: { method: m.method } })).join('')}
       </div>
     </main>
-    <div class="dock">${C.Cta({ label: t('pay.confirm', { price: '' }).trim(), figure: money(o.total), action: 'pay', data: { oid } })}</div>`);
+    <div class="dock">${C.Cta({ label: t('pay.confirm', { price: '' }).trim(), figure: money(o.total), action: 'pay', data: { oid, rid: o.restaurant_id } })}</div>`);
 }
 actions['pick-method'] = (d) => { payState.method = d.method; rerender(); };
 actions.pay = async (d, el) => {
@@ -617,13 +680,14 @@ actions.pay = async (d, el) => {
   const res = await api.pay(d.oid, payState.method);
   if (res.status === 'redirect') {
     // 線上付款：到金流商的付款頁（LINE Pay 或後端的模擬付款頁），付完會被導回這張單的取餐券
-    cart.clear();
+    // 購物車只清掉這一家，其他家的還留著等之後結帳
+    cart.clearStore(d.rid);
     el.querySelector('span').textContent = t('pay.redirecting');
     location.assign(res.url);
     return;
   }
   if (res.status !== 'succeeded') { toast(t('pay.failed')); rerender(); return; }
-  cart.clear();
+  cart.clearStore(d.rid);
   navigate(`paid-${d.oid}`);
 };
 
@@ -716,12 +780,10 @@ export async function ordersPage() {
 }
 actions.reorder = async (d) => {
   const o = await api.getOrder(d.id);
-  const c = cart.get();
-  if (c.items.length && c.restaurant_id !== o.restaurant_id && !(await confirmDialog(t('cart.switch_confirm', { name: c.restaurant_name })))) return;
-  cart.set({
-    restaurant_id: o.restaurant_id, restaurant_name: o.restaurant_name,
-    items: o.items.map((i) => ({ line_id: Math.random().toString(36).slice(2, 10), menu_item_id: i.menu_item_id, name: i.name, option_ids: i.option_ids, options_label: i.options_label || '', unit_price: i.unit_price, qty: i.qty, note: '' })),
-  });
+  // 加進購物車裡這家那一組（別家的不動，這家原本有的也留著）
+  const items = [...(cart.store(o.restaurant_id)?.items ?? [])];
+  for (const i of o.items) items.push({ line_id: newLineId(), menu_item_id: i.menu_item_id, name: i.name, option_ids: i.option_ids, options_label: i.options_label || '', unit_price: i.unit_price, qty: i.qty, note: '' });
+  cart.setStore(o.restaurant_id, o.restaurant_name, items, { front: true });
   navigate('cart');
 };
 

@@ -80,7 +80,6 @@ const DICT = {
     'cart.empty': '購物車是空的',
     'cart.browse': '看餐廳',
     'cart.note_prefix': '備註：',
-    'cart.switch_confirm': '購物車裡有「{name}」的餐點，要清空改點這家嗎？',
     'cart.pickup_time': '取餐時間',
     'cart.asap': '盡快取餐',
     'cart.around': '約 {time}',
@@ -310,7 +309,6 @@ const DICT = {
     'cart.empty': 'Your cart is empty',
     'cart.browse': 'Browse restaurants',
     'cart.note_prefix': 'Note: ',
-    'cart.switch_confirm': 'Your cart has items from "{name}". Clear it and order here?',
     'cart.pickup_time': 'Pickup time',
     'cart.asap': 'As soon as possible',
     'cart.around': '~{time}',
@@ -723,7 +721,7 @@ Object.assign(DICT.zh, {
   'tour.c.add.title': '加入購物車',
   'tour.c.add.body': '按「加入購物車」把它放進購物車。',
   'tour.c.to_cart.title': '去結帳',
-  'tour.c.to_cart.body': '購物車有東西了，按「結帳」確認訂單。一張訂單只能點同一家。',
+  'tour.c.to_cart.body': '購物車有東西了，按「結帳」確認訂單。購物車可以同時放好幾家，結帳時每家分開結。',
   'tour.c.lines.title': '確認品項',
   'tour.c.lines.body': '這裡可以改數量，減到 0 就會移除。',
   'tour.c.pickup.title': '選取餐時間',
@@ -810,7 +808,7 @@ Object.assign(DICT.en, {
   'tour.c.add.title': 'Add to cart',
   'tour.c.add.body': 'Tap "Add to cart".',
   'tour.c.to_cart.title': 'Check out',
-  'tour.c.to_cart.body': 'Your cart has something in it. Tap "Checkout" to review the order. One order can only be from one stall.',
+  'tour.c.to_cart.body': 'Your cart has something in it. Tap "Checkout" to review the order. The cart can hold several stalls; each one is checked out on its own.',
   'tour.c.lines.title': 'Review items',
   'tour.c.lines.body': 'Change quantities here; going down to 0 removes the item.',
   'tour.c.pickup.title': 'Pickup time',
@@ -1192,6 +1190,28 @@ Object.assign(DICT.en, {
   'admin.ph.too_many': 'At most {n} periods',
   'admin.ph.err_mark': 'Use times on the hour or at 15, 30 or 45 minutes',
   'admin.ph.err_order': 'Each period has to end after it starts',
+});
+
+// 購物車可以放好幾家、每家分開結帳；菜單卡片上直接加減
+Object.assign(DICT.zh, {
+  'nav.cart': '購物車',
+  'menu.quick_add': '加一份{name}（預設規格）',
+  'cart.stores': '{n} 家店',
+  'cart.split_note': '每家店分開結帳：各自一張訂單、各自付款、各自取餐。',
+  'cart.subtotal': '小計',
+  'cart.checkout_store': '結帳這家',
+  'cart.store_closed': '這家目前沒有接單，暫時不能結帳',
+  'cart.store_missing': '找不到這家店，請刪掉這些品項',
+});
+Object.assign(DICT.en, {
+  'nav.cart': 'Cart',
+  'menu.quick_add': 'Add one {name} (default options)',
+  'cart.stores': '{n} stalls',
+  'cart.split_note': 'Each stall is checked out on its own: one order, one payment and one pickup per stall.',
+  'cart.subtotal': 'Subtotal',
+  'cart.checkout_store': 'Check out this stall',
+  'cart.store_closed': 'This stall is not taking orders right now, so it cannot be checked out yet',
+  'cart.store_missing': 'This stall could not be found. Please remove these items.',
 });
 
 const STORAGE_KEY = 'lang';
