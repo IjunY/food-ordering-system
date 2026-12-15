@@ -1,10 +1,14 @@
+from fastapi import Request
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from signup import sign_up
 from sqlalchemy import select
 
+from app.auth.dependencies import get_signed_in_user
 from app.auth.models import User
 from app.auth.security import create_access_token
+from app.auth.states import UserRole
 from app.core.config import Settings
 
 ALICE = {
@@ -164,3 +168,32 @@ def test_token_signed_with_another_secret_is_rejected(
 
     response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {forged}"})
     assert response.status_code == 401
+
+
+# ---------- the database connection during a request ----------
+def test_signed_in_user_lookup_gives_its_connection_back(
+    client: TestClient, settings: Settings
+) -> None:
+    # FastAPI runs each dependency on its own thread from a shared pool (40), and the
+    # request waits for a free thread again before the endpoint runs. When this lookup
+    # kept its connection (15 in the pool) through that wait, a lunch rush left every
+    # thread waiting for a connection and every connection waiting for a thread: the
+    # app froze until restarted (found by the lunch-rush load test).
+    user = register(client)
+    token = create_access_token(user["id"], settings, token_version=0)
+    request = Request({"type": "http", "app": client.app})
+
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        signed_in = get_signed_in_user(
+            request,
+            session,
+            HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
+        )
+        assert not session.in_transaction()
+
+        # The next dependencies read these without a new query, so they do not take a
+        # connection again while they too wait for a thread
+        assert signed_in.role is UserRole.CUSTOMER
+        assert not signed_in.must_change_password
+        assert not signed_in.must_choose_username
+        assert not session.in_transaction()

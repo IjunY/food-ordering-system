@@ -33,6 +33,14 @@ def get_signed_in_user(
     # A token from before the last password change no longer counts
     if user is None or claims is None or claims[1] != user.token_version:
         raise UnauthorizedError("Invalid or expired token")
+    # Give the connection back now. FastAPI runs each dependency and the endpoint on
+    # threads from a shared pool, and the request waits for a free thread between
+    # them. Holding a connection through that wait let a rush leave every thread
+    # waiting for a connection and every connection waiting for a thread, and the app
+    # froze until restarted. commit() rather than rollback() or close(): with
+    # expire_on_commit=False the user stays loaded and attached, so the checks after
+    # this one read it without a new query, and the endpoint can still lock its row.
+    session.commit()
     return user
 
 
