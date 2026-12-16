@@ -26,7 +26,7 @@ const CUSTOMER = [
   { key: 'categories', at: is(/^r-/), target: '.tabs--sticky' },
   { key: 'item', at: is(/^r-/), target: '.icard:not(.out)', done: is(/^item-/) },
   { key: 'options', at: is(/^item-/), target: '.itempage .ogroup' },
-  { key: 'add', at: is(/^item-/), target: '[data-action="add-to-cart"]', done: () => cart.get().items.length > 0 },
+  { key: 'add', at: is(/^item-/), target: '[data-action="add-to-cart"]', done: () => cart.get().stores.length > 0 },
   { key: 'to_cart', at: is(/^r-/), target: '.dock .cta', done: is(/^cart$/) },
   { key: 'lines', at: is(/^cart$/), target: '.linelist' },
   { key: 'pickup', at: is(/^cart$/), target: 'main fieldset.ogroup' },

@@ -1,6 +1,7 @@
 // 元件（紫色取餐券版，設計規則見根目錄 DESIGN.md）。參數名稱沿用 API 欄位（restaurant.name、order.status…）。
 import { t, getLang } from './i18n.js';
 import { icon } from './icons.js';
+import { cart, cartCount } from './store.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // 兩種價格寫法：合計、按鈕上的金額、訂單紀錄用「NT$」；單價用「$」
@@ -79,8 +80,10 @@ export function TopBar({ title, back = false }) {
 // 顧客端底部三個分頁；訂單分頁上的黃色數字＝進行中的訂單數
 export const navState = { activeOrders: 0 };
 export function BottomNav({ active }) {
-  const tabs = [['home', 'nav.home', 'store'], ['orders', 'nav.orders', 'ticket'], ['profile', 'nav.profile', 'user']];
-  return `<nav class="tabbar" aria-label="${esc(t('app.name'))}">${tabs.map(([k, key, ic]) => `<a href="#${k}"${k === active ? ' aria-current="page"' : ''}>${icon(ic)}${esc(t(key))}${k === 'orders' && navState.activeOrders ? `<span class="badge">${navState.activeOrders}</span>` : ''}</a>`).join('')}</nav>`;
+  const tabs = [['home', 'nav.home', 'store'], ['cart', 'nav.cart', 'bag'], ['orders', 'nav.orders', 'ticket'], ['profile', 'nav.profile', 'user']];
+  // 角標：購物車＝件數（可能好幾家），我的訂單＝進行中的張數
+  const badge = { cart: cartCount(cart.get()), orders: navState.activeOrders };
+  return `<nav class="tabbar" aria-label="${esc(t('app.name'))}">${tabs.map(([k, key, ic]) => `<a href="#${k}"${k === active ? ' aria-current="page"' : ''}>${icon(ic)}${esc(t(key))}${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>`;
 }
 
 export function Tabs(items, { sticky = false, label = '', area = false } = {}) {
@@ -203,15 +206,22 @@ export function StallCard(r, cartN = 0) {
   </a></li>`;
 }
 
-// 品項卡（菜單兩欄）：整張卡是一顆按鈕，點了進品項頁
-export function ItemCard(item, rid, { inCart = 0, canOrder = true } = {}) {
+// 品項卡（菜單兩欄）：整張卡是連結，點了進品項頁（選規格、寫備註）
+// quickQty＝購物車裡這個品項「預設規格、沒備註」那一行的份數；不是 null 就在卡片右下角放加減鈕
+// （按鈕不能放在 <a> 裡，所以放在卡片外面、用定位疊上去）
+export function ItemCard(item, rid, { inCart = 0, canOrder = true, quickQty = null } = {}) {
   const sold = item.is_sold_out || item.is_available === false;
+  const quick = quickQty != null && canOrder && !sold;
   const label = `${item.name}, ${unit(item.price)}${sold ? ', ' + t('menu.sold_out') : ''}${inCart ? ', ' + t('menu.in_cart', { n: inCart }) : ''}`;
-  return `<li><a class="icard${sold ? ' out' : ''}" href="#item-${esc(rid)}-${esc(item.id)}" aria-label="${esc(label)}">
+  const data = { rid, iid: item.id };
+  const ctl = !quick ? ''
+    : quickQty > 0 ? `<span class="qadd">${QtyStepper({ qty: quickQty, action: 'quick-add', data, small: true, max: 20 })}</span>`
+    : `<span class="qadd"><button type="button" class="add" data-action="quick-add" data-delta="1"${dataAttrs(data)} aria-label="${esc(t('menu.quick_add', { name: item.name }))}">${icon('plus')}</button></span>`;
+  return `<li class="iwrap"><a class="icard${sold ? ' out' : ''}" href="#item-${esc(rid)}-${esc(item.id)}" aria-label="${esc(label)}">
     <span class="iimg">${Photo({ url: item.image_url, alt: '', kind: 'card' })}${sold ? `<span class="sold">${esc(t('menu.sold_out'))}</span>` : ''}${inCart ? `<span class="incart">${esc(t('menu.in_cart', { n: inCart }))}</span>` : ''}</span>
     <span class="ibody"><span class="nm">${esc(item.name)}</span>
-      <span class="ifoot"><span class="p">${unit(item.price)}</span>${sold || !canOrder ? '' : `<span class="add" aria-hidden="true">${icon('plus')}</span>`}</span></span>
-  </a></li>`;
+      <span class="ifoot"><span class="p">${unit(item.price)}</span>${sold || !canOrder || quick ? '' : `<span class="add" aria-hidden="true">${icon('plus')}</span>`}</span></span>
+  </a>${ctl}</li>`;
 }
 
 export const optionsText = (labels) => labels.filter(Boolean).join(t('fmt.list_sep'));
