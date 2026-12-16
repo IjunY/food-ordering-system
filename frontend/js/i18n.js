@@ -1214,6 +1214,38 @@ Object.assign(DICT.en, {
   'cart.store_missing': 'This stall could not be found. Please remove these items.',
 });
 
+// 螢幕報讀（VoiceOver、TalkBack）用的字串：畫面上看不到，只會被唸出來
+Object.assign(DICT.zh, {
+  'common.busy': '現在點餐的人很多，伺服器忙不過來，請過幾秒再試一次。',
+  'a11y.decrease_item': '減少 {name}',
+  'a11y.increase_item': '增加 {name}',
+  'a11y.qty': '數量 {n}',
+  'a11y.qty_of': '{name}，數量 {n}',
+  'a11y.qty_total': '數量 {n}，共 {total}',
+  'a11y.cart_line': '{name} {qty} 件，購物車共 {n} 件',
+  'a11y.cart_removed': '已移除{name}，購物車共 {n} 件',
+  'a11y.order_now': '取餐號 {no}，{name}：{status}',
+  'a11y.search_found': '找到 {n} 家',
+  'a11y.menu_categories': '菜單分類',
+  'a11y.category_items': '{name}，{n} 項',
+  'a11y.page_actions': '主要按鈕',
+});
+Object.assign(DICT.en, {
+  'common.busy': 'Lots of people are ordering right now and the server is busy. Please try again in a few seconds.',
+  'a11y.decrease_item': 'Decrease {name}',
+  'a11y.increase_item': 'Increase {name}',
+  'a11y.qty': 'Quantity {n}',
+  'a11y.qty_of': '{name}, quantity {n}',
+  'a11y.qty_total': 'Quantity {n}, total {total}',
+  'a11y.cart_line': '{name}: {qty}. Cart has {n} items',
+  'a11y.cart_removed': 'Removed {name}. Cart has {n} items',
+  'a11y.order_now': 'Pickup {no}, {name}: {status}',
+  'a11y.search_found': '{n} found',
+  'a11y.menu_categories': 'Menu categories',
+  'a11y.category_items': '{name}, {n} items',
+  'a11y.page_actions': 'Main actions',
+});
+
 const STORAGE_KEY = 'lang';
 let lang = (() => {
   try { return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'zh'; } catch { return 'zh'; }

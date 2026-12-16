@@ -39,7 +39,11 @@ async function send(method, path, { json, blob } = {}) {
     location.hash = 'login';
   }
   if (!res.ok) {
-    const err = new Error(errorMessage(await res.json().catch(() => null), res));
+    const body = await res.json().catch(() => null);
+    // 尖峰時伺服器太忙（503），或 nginx 找不到能接的 app（502、504，回的是 nginx 的網頁不是 JSON）：
+    // 給看得懂的中英文說明。後端自己的 502（例如金流商沒回應）有 detail，照原本的訊息
+    const busy = res.status === 503 || ([502, 504].includes(res.status) && !body?.detail);
+    const err = new Error(busy ? t('common.busy') : errorMessage(body, res));
     err.status = res.status; // 讓呼叫的地方分辨是哪一種錯誤
     throw err;
   }
