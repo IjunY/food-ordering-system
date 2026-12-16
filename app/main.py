@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -10,7 +11,7 @@ from starlette.types import Scope
 from app.admin.router import router as admin_router
 from app.auth.router import router as auth_router
 from app.core.config import Settings, get_settings
-from app.core.db import get_engine
+from app.core.db import DB_CONNECTIONS, get_engine
 from app.core.errors import AppError
 from app.menu.router import router as menu_router
 from app.orders.router import router as orders_router
@@ -46,6 +47,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = sessionmaker(
         bind=get_engine(settings), expire_on_commit=False
     )
+    # Turns to use the database, one per connection (app.core.db.get_db_slot)
+    app.state.db_slots = asyncio.Semaphore(DB_CONNECTIONS)
 
     # Errors raised by the service layer -> {"detail": "..."} with the matching status code
     @app.exception_handler(AppError)

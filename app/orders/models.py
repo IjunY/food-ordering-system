@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     false,
     func,
@@ -20,6 +21,14 @@ from app.orders.states import OrderStatus
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        # The home page's "orders waiting" count per vendor (confirming or preparing),
+        # every few seconds for every student on it: reads only those orders
+        Index("ix_orders_vendor_id_status", "vendor_id", "status"),
+        # A vendor's order board, newest first, a page at a time: reads just that page
+        # instead of sorting all the vendor's orders on every refresh
+        Index("ix_orders_vendor_id_created_at", "vendor_id", "created_at", "id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     status: Mapped[OrderStatus] = mapped_column(
@@ -59,7 +68,9 @@ class OrderItem(Base):
     __table_args__ = (CheckConstraint("quantity > 0", name="quantity_positive"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
+    # Indexed because every order shown loads its items by this column. Postgres does
+    # not index foreign keys by itself; without it each load read the whole table.
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
     item_id: Mapped[int] = mapped_column(ForeignKey("menu_items.id"))
     quantity: Mapped[int] = mapped_column()
     # Item price plus the add-ons picked, at the time of ordering

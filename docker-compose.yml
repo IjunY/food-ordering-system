@@ -17,9 +17,13 @@ services:
       timeout: 3s
       retries: 10
 
-  app:
+  # Runs once before the app starts, then exits: brings the database up to date and, on
+  # the first start, loads the demo data (scripts/docker-entrypoint.sh, the image's
+  # entrypoint). Not in the app containers, where every copy would do it at the same time.
+  migrate:
     build: .
-    environment:
+    command: ["true"]
+    environment: &app-environment
       APP_ENV: ${APP_ENV:-dev}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
@@ -41,15 +45,50 @@ services:
       # Password for the demo accounts. When set, the first start also loads the NTHU
       # stalls, menus and demo accounts (scripts/docker-entrypoint.sh)
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      # Believe the visitor's address and http/https that nginx passes on. Safe for any
+      # sender because only containers in this file can reach the app.
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Several copies of the app; the proxy below spreads the requests over them
+  app:
+    build: .
+    entrypoint: []  # skips the image's entrypoint: migrate already did that
+    # The Dockerfile's CMD (Compose drops it when the entrypoint is replaced)
+    command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *app-environment
+    deploy:
+      # Each copy opens up to 15 database connections (DB_CONNECTIONS in app/core/db.py)
+      # and Postgres allows 100 in total, so at most 6
+      replicas: ${APP_COPIES:-3}
+    volumes:
+      # Shared by all copies: a photo saved by one is served by the others. Photos also
+      # survive rebuilding the containers.
+      - uploads:/code/uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The load balancer: the address people open
+  proxy:
+    image: nginx:1.30
     ports:
       # Only this computer by default. For a demo with other computers on the same
       # network, set APP_BIND=0.0.0.0 (in .env or on the command line).
-      - "${APP_BIND:-127.0.0.1}:8000:8000"
+      - "${APP_BIND:-127.0.0.1}:8000:80"
     volumes:
-      # photos uploaded through the app survive rebuilding the container
-      - uploads:/code/uploads
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      db:
+      app:
         condition: service_healthy
 
 volumes:

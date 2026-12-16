@@ -15,7 +15,7 @@ from app.core.errors import ForbiddenError, UnauthorizedError
 # auto_error=False: a missing header goes through our own 401 below instead of FastAPI's
 _bearer = HTTPBearer(auto_error=False)
 
-DbSession = Annotated[Session, Depends(get_db)]
+DbSession = Annotated[Session, Depends(get_db, scope="function")]
 
 
 def get_signed_in_user(

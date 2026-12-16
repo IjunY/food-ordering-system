@@ -3,18 +3,18 @@
 
 ## Running
 
-With Docker (app + Postgres), one command:
+With Docker (three copies of the app, nginx in front and Postgres), one command:
 
 ```bash
 docker compose up --build
 ```
 
-Then open http://localhost:8000. Every time the app container starts, it first
-brings the database up to date (`alembic upgrade head`). On the very first start,
-if `DEMO_PASSWORD` is set in `.env`, it also loads the NTHU stalls and menus and
-the demo accounts (see below) with that password. Later starts leave the data
-alone, so whatever was changed in the app survives a restart. If a step fails,
-the app does not start and `docker compose logs app` says why.
+Then open http://localhost:8000. Before the app starts, the `migrate` container
+brings the database up to date (`alembic upgrade head`) and exits. On the very
+first start, if `DEMO_PASSWORD` is set in `.env`, it also loads the NTHU stalls and
+menus and the demo accounts (see below) with that password. Later starts leave the
+data alone, so whatever was changed in the app survives a restart. If a step fails,
+the app does not start and `docker compose logs migrate` says why.
 
 It needs a `.env` (Compose will not start even the database without
 `POSTGRES_PASSWORD`, `JWT_SECRET` and `PAYMENT_WEBHOOK_SECRET`). On a fresh
@@ -27,7 +27,27 @@ cp -n .env.example .env   # -n: never overwrites an existing .env
 `.env` holds your own secrets and is never committed; `.env.example` only lists
 the settings with placeholder values.
 
-Locally, without Docker (needs `DATABASE_URL` set, e.g. in `.env`):
+### Several copies of the app
+
+```
+browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
+                                                        -> uploads (shared volume)
+```
+
+- `APP_COPIES` in `.env` sets how many copies run (default 3, at most 6: each can
+  open 15 of Postgres's 100 connections). To change it while everything is running:
+  `APP_COPIES=5 docker compose up -d --no-recreate`. nginx notices within seconds.
+- The copies share no memory. Anything they must agree on belongs in Postgres or in
+  the `uploads` volume, not in a Python variable.
+- The shared volume works because all copies run on one machine. Copies on several
+  machines would need shared photo storage (e.g. S3) instead.
+- `docker compose logs app` shows every copy, with its number in front of each line.
+- `nginx.conf` is the load balancer's configuration. After changing it:
+  `docker compose restart proxy`.
+
+### Without Docker
+
+Needs `DATABASE_URL` set, e.g. in `.env`:
 
 ```bash
 uv run uvicorn app.main:create_app --factory --reload

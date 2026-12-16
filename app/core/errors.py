@@ -47,3 +47,9 @@ class BadGatewayError(AppError):
     """An outside service (e.g. the payment provider) failed or could not be reached."""
 
     status_code = 502
+
+
+class ServiceUnavailableError(AppError):
+    """Too many requests at once: this one waited too long for its turn."""
+
+    status_code = 503
