@@ -141,7 +141,8 @@ export function toast(msg) {
   toastTextTimer = setTimeout(() => { el.textContent = msg; }, 30);
   el.classList.add('is-shown');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-shown'), 2400);
+  // 長的訊息（例如再點一次的結果）多留一下，讀得完
+  toastTimer = setTimeout(() => el.classList.remove('is-shown'), Math.min(6000, Math.max(2400, String(msg).length * 120)));
 }
 
 // 只給螢幕報讀唸的訊息（畫面上看不到），例如「已加入，購物車共 2 份」。
