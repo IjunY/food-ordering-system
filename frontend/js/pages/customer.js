@@ -443,7 +443,6 @@ actions['diet-open'] = () => {
       ${C.Button({ label: t('diet.f.apply'), style: 'primary', size: 'sm', type: 'submit' })}
     </div>
   </form>`);
-  document.querySelector('#modal-root input[name=veg]:checked')?.focus();
 };
 forms['diet-filter'] = async (fd) => {
   D.setFilter({ veg: String(fd.get('veg') || ''), no_spicy: fd.get('no_spicy') === '1', avoid: D.ALLERGENS.filter((x) => fd.getAll('avoid').includes(x)) });
