@@ -104,11 +104,15 @@ export function OptRow({ label, sub = '', ic = 'card', selected, action, data })
   </button>`;
 }
 
-export function QtyStepper({ qty, action, data, small = false, min = 0, max = Infinity }) {
-  return `<span class="step${small ? ' step--sm' : ''}">
-    <button type="button"${actionAttr(action)} data-delta="-1"${dataAttrs(data)} aria-label="${esc(t('a11y.decrease'))}"${qty <= min ? ' disabled' : ''}>${icon('minus')}</button>
+// name＝品項名稱：列表裡有好幾組加減鈕時，螢幕報讀才知道是哪一個（「減少 炭烤雞腿飯」）
+export function QtyStepper({ qty, action, data, small = false, min = 0, max = Infinity, name = '' }) {
+  const dec = name ? t('a11y.decrease_item', { name }) : t('a11y.decrease');
+  const inc = name ? t('a11y.increase_item', { name }) : t('a11y.increase');
+  const label = name ? t('a11y.qty_of', { name, n: qty }) : t('a11y.qty', { n: qty });
+  return `<span class="step${small ? ' step--sm' : ''}" role="group" aria-label="${esc(label)}">
+    <button type="button"${actionAttr(action)} data-delta="-1"${dataAttrs(data)} aria-label="${esc(dec)}"${qty <= min ? ' disabled' : ''}>${icon('minus')}</button>
     <output aria-live="polite">${qty}</output>
-    <button type="button"${actionAttr(action)} data-delta="1"${dataAttrs(data)} aria-label="${esc(t('a11y.increase'))}"${qty >= max ? ' disabled' : ''}>${icon('plus')}</button>
+    <button type="button"${actionAttr(action)} data-delta="1"${dataAttrs(data)} aria-label="${esc(inc)}"${qty >= max ? ' disabled' : ''}>${icon('plus')}</button>
   </span>`;
 }
 
@@ -136,7 +140,9 @@ export function Note({ text, kind = '', ic = kind === 'err' ? 'alert' : kind ===
 export function Photo({ url, alt = '', kind = 'thumb', cls = '' }) {
   const caption = kind === 'thumb' || kind === 'mini' ? '' : `<span class="phl">${esc(t('photo.none'))}</span>`;
   const inner = url ? `<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" decoding="async">` : `${icon('photo')}${caption}`;
-  return `<span class="photo photo--${kind}${url ? '' : ' is-empty'}${cls ? ' ' + cls : ''}" data-slot="${kind}" data-alt="${esc(alt)}">${inner}</span>`;
+  // 沒有照片又只是裝飾（alt 空白）的框：螢幕報讀不要每張卡片都唸一次「照片」
+  const hide = !url && !alt ? ' aria-hidden="true"' : '';
+  return `<span class="photo photo--${kind}${url ? '' : ' is-empty'}${cls ? ' ' + cls : ''}" data-slot="${kind}" data-alt="${esc(alt)}"${hide}>${inner}</span>`;
 }
 
 // 後台上傳欄位：預覽＋上傳／更換＋移除；name＝送出時的欄位（image_url、cover_image_url）
@@ -215,7 +221,7 @@ export function ItemCard(item, rid, { inCart = 0, canOrder = true, quickQty = nu
   const label = `${item.name}, ${unit(item.price)}${sold ? ', ' + t('menu.sold_out') : ''}${inCart ? ', ' + t('menu.in_cart', { n: inCart }) : ''}`;
   const data = { rid, iid: item.id };
   const ctl = !quick ? ''
-    : quickQty > 0 ? `<span class="qadd">${QtyStepper({ qty: quickQty, action: 'quick-add', data, small: true, max: 20 })}</span>`
+    : quickQty > 0 ? `<span class="qadd">${QtyStepper({ qty: quickQty, action: 'quick-add', data, small: true, max: 20, name: item.name })}</span>`
     : `<span class="qadd"><button type="button" class="add" data-action="quick-add" data-delta="1"${dataAttrs(data)} aria-label="${esc(t('menu.quick_add', { name: item.name }))}">${icon('plus')}</button></span>`;
   return `<li class="iwrap"><a class="icard${sold ? ' out' : ''}" href="#item-${esc(rid)}-${esc(item.id)}" aria-label="${esc(label)}">
     <span class="iimg">${Photo({ url: item.image_url, alt: '', kind: 'card' })}${sold ? `<span class="sold">${esc(t('menu.sold_out'))}</span>` : ''}${inCart ? `<span class="incart">${esc(t('menu.in_cart', { n: inCart }))}</span>` : ''}</span>

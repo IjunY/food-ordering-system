@@ -2,7 +2,7 @@
 import { api, USE_MOCK } from '../api.js';
 import { t, setLang } from '../i18n.js';
 import { session, cart, cartCount, cartTotal, homeOf } from '../store.js';
-import { actions, forms, inputs, navigate, rerender, poll, toast } from '../router.js';
+import { actions, forms, inputs, navigate, rerender, refresh, poll, toast, announce } from '../router.js';
 import { icon } from '../icons.js';
 import * as C from '../components.js';
 import { maybeStartTour } from '../tour.js';
@@ -15,7 +15,7 @@ const phone = (inner) => `<div class="phone">${inner}</div>`;
 const idleRerender = () => {
   const a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
-  rerender();
+  refresh();
 };
 
 // 訂單狀態剛變的那一次重畫，券上的狀態要「跳」一下
@@ -27,7 +27,13 @@ function changed(o) {
   return !!was && was !== o.status;
 }
 const passHref = (o) => (o.status === 'pending_payment' && !o.payment_method ? `pay-${o.id}` : `order-${o.id}`);
-const miniPass = (o) => C.Pass(o, { href: passHref(o), snapping: changed(o) });
+// 狀態變了：除了券上「跳」一下，也讓螢幕報讀唸出來（看不到畫面的人才知道）
+const announceStatus = (o) => announce(t('a11y.order_now', { no: o.pickup_number, name: o.restaurant_name, status: t('pass.st.' + o.status) }));
+const miniPass = (o) => {
+  const snapping = changed(o);
+  if (snapping) announceStatus(o);
+  return C.Pass(o, { href: passHref(o), snapping });
+};
 
 // 共用動作
 actions.back = () => (history.length > 1 ? history.back() : navigate('home'));
@@ -346,9 +352,16 @@ export async function homePage() {
 }
 actions['home-location'] = (d) => { home.location = d.loc; rerender(); };
 actions['home-sort'] = () => { home.sort = home.sort === 'wait' ? 'name' : 'wait'; rerender(); };
+let searchTimer;
 inputs['home-search'] = (el) => {
   home.q = el.value;
   document.getElementById('restaurant-list').innerHTML = restaurantListHtml();
+  // 打完字停一下再唸結果，不要每個字都唸
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    const n = document.querySelectorAll('#restaurant-list .scard').length;
+    announce(n ? t('a11y.search_found', { n }) : t('home.empty'));
+  }, 700);
 };
 
 // ======================= C03 攤位頁：菜單 =======================
@@ -388,12 +401,18 @@ export async function restaurantPage({ rid }) {
         </div>
       </section>
       ${canOrder ? '' : C.Note({ text: closedText })}
-      ${C.Tabs(menu.categories.map((x) => ({ name: x.name, selected: x.id === cat, action: 'menu-category', data: { rid, cat: x.id } })), { sticky: true, label: r.name })}
+      ${C.Tabs(menu.categories.map((x) => ({ name: x.name, selected: x.id === cat, action: 'menu-category', data: { rid, cat: x.id } })), { sticky: true, label: t('a11y.menu_categories') })}
+      <h2 class="visually-hidden">${esc(menu.categories.find((c) => c.id === cat)?.name ?? '')}</h2>
       <ul class="igrid">${items.map((i) => C.ItemCard(i, rid, { inCart: inCart(i.id), canOrder, quickQty: quickQty(i) })).join('') || `<li class="empty">${esc(t('menu.empty'))}</li>`}</ul>
     </main>
-    ${mine.length ? `<div class="dock">${C.Cta({ label: `${t('menu.checkout')} · ${t('cart.count', { n: cartCount({ items: mine }) })}`, figure: money(cartTotal({ items: mine })), href: 'cart' })}</div>` : ''}`);
+    ${mine.length ? `<div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label: `${t('menu.checkout')} · ${t('cart.count', { n: cartCount({ items: mine }) })}`, figure: money(cartTotal({ items: mine })), href: 'cart' })}</div>` : ''}`);
 }
-actions['menu-category'] = (d) => { selectedCategory[d.rid] = d.cat; rerender(); };
+actions['menu-category'] = async (d, el) => {
+  selectedCategory[d.rid] = d.cat;
+  await rerender();
+  const n = document.querySelectorAll('.igrid .iwrap').length;
+  announce(t('a11y.category_items', { name: el.textContent.trim(), n }));
+};
 
 // 菜單卡片上直接加減：用預設規格（每個必選群組的第一個選項，跟品項頁一打開的預設一樣；選填的都不選），
 // 加減的是購物車裡「預設規格、沒備註」的那一行。要換規格或寫備註就點卡片進品項頁，那會是另外一行
@@ -423,7 +442,17 @@ actions['quick-add'] = async (d) => {
   }
   line.qty = Math.max(0, Math.min(20, line.qty + delta));
   cart.setStore(r.id, r.name, items.filter((i) => i.qty > 0), { front: delta > 0 });
-  rerender();
+  await rerender();
+  // 加減鈕換成別的按鈕（0 份時是「＋」）：焦點留在這個品項上
+  if (!document.getElementById('app').contains(document.activeElement)) {
+    document.querySelector(`.qadd [data-action="quick-add"][data-iid="${esc(d.iid)}"][data-delta="1"]`)?.focus({ preventScroll: true });
+  }
+  announce(cartSaid(item.name, line.qty));
+};
+// 「炭烤雞腿飯 2 份，購物車共 3 份」／「已移除炭烤雞腿飯，購物車共 1 份」
+const cartSaid = (name, qty) => {
+  const total = cartCount(cart.get());
+  return qty > 0 ? t('a11y.cart_line', { name, qty, n: total }) : t('a11y.cart_removed', { name, n: total });
 };
 
 // ======================= C04 品項 =======================
@@ -474,9 +503,9 @@ export async function itemPage({ rid, iid }) {
       <div class="ogroup"><label class="legend" for="f-note">${esc(t('item.note'))}<small>${esc(t('item.note_optional'))}</small></label>
         <textarea id="f-note" name="note" rows="3" maxlength="${NOTE_MAX}" placeholder="${esc(t('item.note_ph'))}" data-input="item-note" data-key="${esc(key)}"${canOrder ? '' : ' disabled'}>${esc(d.note)}</textarea>
         <span class="hint cnt num" id="note-cnt">${d.note.length} / ${NOTE_MAX}</span></div>
-      <div class="qrow"><span>${esc(t('item.qty'))}</span>${canOrder ? C.QtyStepper({ qty: d.qty, action: 'item-qty', data: { key }, min: 1, max: 20 }) : ''}</div>
+      <div class="qrow"><span>${esc(t('item.qty'))}</span>${canOrder ? C.QtyStepper({ qty: d.qty, action: 'item-qty', data: { key }, min: 1, max: 20, name: item.name }) : ''}</div>
     </main>
-    <div class="dock">${C.Cta({ label, figure: canOrder ? money(unitPrice(item, d) * d.qty) : '', action: 'add-to-cart', data: { rid, iid }, disabled: !canOrder })}</div>`);
+    <div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label, figure: canOrder ? money(unitPrice(item, d) * d.qty) : '', action: 'add-to-cart', data: { rid, iid }, disabled: !canOrder })}</div>`);
 }
 actions['pick-option'] = (d) => {
   const sel = itemDraft[d.key].sel;
@@ -487,10 +516,12 @@ actions['pick-option'] = (d) => {
   else { toast(t('item.max_reached', { n: d.max })); return; }
   rerender();
 };
-actions['item-qty'] = (d) => {
+actions['item-qty'] = async (d) => {
   const draft = itemDraft[d.key];
   draft.qty = Math.max(1, Math.min(20, draft.qty + Number(d.delta)));
-  rerender();
+  await rerender();
+  const fig = document.querySelector('[data-action="add-to-cart"] .num')?.textContent ?? '';
+  announce(t('a11y.qty_total', { n: draft.qty, total: fig }));
 };
 inputs['item-note'] = (el) => {
   itemDraft[el.dataset.key].note = el.value;
@@ -548,7 +579,7 @@ function cartLine(rid, line) {
   const meta = [line.options_label, line.note ? t('cart.note_prefix') + line.note : ''].filter(Boolean);
   return `<li class="line">
     <span class="nm">${esc(line.name)}${meta.map((m) => `<span class="lopt">${esc(m)}</span>`).join('')}</span>
-    ${C.QtyStepper({ qty: line.qty, action: 'cart-qty', data: { rid, line: line.line_id }, max: 20 })}
+    ${C.QtyStepper({ qty: line.qty, action: 'cart-qty', data: { rid, line: line.line_id }, max: 20, name: line.name })}
     <span class="sub">${unit(line.unit_price * line.qty)}</span>
   </li>`;
 }
@@ -606,13 +637,19 @@ export async function cartPage() {
     </main>
     ${C.BottomNav({ active: 'cart' })}`);
 }
-actions['cart-qty'] = (d) => {
+actions['cart-qty'] = async (d) => {
   const g = cart.store(d.rid);
   const line = g?.items.find((i) => i.line_id === d.line);
   if (!line) { rerender(); return; }
   line.qty = Math.max(0, Math.min(20, line.qty + Number(d.delta)));
   cart.setStore(g.restaurant_id, g.restaurant_name, g.items.filter((i) => i.qty > 0));
-  rerender();
+  await rerender();
+  // 這一行被刪掉了：焦點放回頁面標題，不要掉到頁面外面
+  if (!document.getElementById('app').contains(document.activeElement)) {
+    const h = document.querySelector('#app h1');
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
+  announce(cartSaid(line.name, line.qty));
 };
 actions['pickup-type'] = (d) => {
   const co = checkoutOf(d.rid);
@@ -670,7 +707,7 @@ export async function payPage({ oid }) {
         ${list.map((m) => C.OptRow({ label: m.label, sub: m.hint, ic: METHOD_ICON[m.method] || 'wallet', selected: m.method === payState.method, action: 'pick-method', data: { method: m.method } })).join('')}
       </div>
     </main>
-    <div class="dock">${C.Cta({ label: t('pay.confirm', { price: '' }).trim(), figure: money(o.total), action: 'pay', data: { oid, rid: o.restaurant_id } })}</div>`);
+    <div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label: t('pay.confirm', { price: '' }).trim(), figure: money(o.total), action: 'pay', data: { oid, rid: o.restaurant_id } })}</div>`);
 }
 actions['pick-method'] = (d) => { payState.method = d.method; rerender(); };
 actions.pay = async (d, el) => {
@@ -713,7 +750,7 @@ export async function paidPage({ oid }) {
         <p class="msg">${esc(C.readyText(o))}</p>
       </div>
     </main>
-    <div class="dock">
+    <div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">
       ${C.Cta({ label: t('paid.track'), href: `order-${oid}` })}
       <a class="btn btn--text btn--block" href="#home">${esc(t('paid.home'))}</a>
     </div>`);
@@ -725,6 +762,7 @@ export async function orderStatusPage({ oid }) {
   const was = lastStatus[o.id];
   const snapping = changed(o);
   if (was && was !== 'ready' && o.status === 'ready') toast(t('order.ready_toast'));
+  else if (snapping) announceStatus(o);
   const live = !['picked_up', 'cancelled'].includes(o.status);
   if (live) poll(idleRerender, 3000);
 
@@ -743,10 +781,10 @@ export async function orderStatusPage({ oid }) {
       <div class="passwrap">
         ${C.Pass(o, { mode: 'full', extra: passLines(o), snapping })}
         ${msg}
-        ${live ? `<p class="upd num">${esc(t('pass.updated', { time: C.hhmmss() }))}</p>` : ''}
+        ${live ? `<p class="upd num" data-tick>${esc(t('pass.updated', { time: C.hhmmss() }))}</p>` : ''}
       </div>
     </main>
-    ${dock ? `<div class="dock">${dock}</div>` : ''}`);
+    ${dock ? `<div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${dock}</div>` : ''}`);
 }
 
 // ======================= C10 我的訂單 =======================

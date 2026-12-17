@@ -1,7 +1,7 @@
 // 店家端與平台管理畫面 A01–A06（紫色取餐券版；桌機／平板優先）
 import { api, USE_MOCK } from '../api.js';
 import { t, getLang } from '../i18n.js';
-import { actions, forms, inputs, rerender, poll, toast, openModal, closeModal, confirmDialog } from '../router.js';
+import { actions, forms, inputs, rerender, refresh, poll, toast, openModal, closeModal, confirmDialog } from '../router.js';
 import { icon } from '../icons.js';
 import * as C from '../components.js';
 
@@ -35,7 +35,7 @@ export async function adminBoard() {
   const fresh = new Set(seenOrderIds ? orders.filter((o) => !seenOrderIds.has(o.id)).map((o) => o.id) : []);
   if (fresh.size) toast(t('admin.new_order_toast', { n: fresh.size }));
   seenOrderIds = new Set(orders.map((o) => o.id));
-  poll(() => { if (!dragging) rerender(); }, 4000);
+  poll(() => { if (!dragging) refresh(); }, 4000);
 
   const accepting = r.is_accepting_orders;
   const right = `<label class="accepting${accepting ? '' : ' is-paused'}"><span>${esc(t(accepting ? 'admin.accepting' : 'admin.paused'))}</span>${C.Toggle({ on: accepting, action: 'toggle-accepting', label: t('admin.accepting') })}</label>`;
