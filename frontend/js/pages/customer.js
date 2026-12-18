@@ -2,11 +2,12 @@
 import { api, USE_MOCK } from '../api.js';
 import { t, setLang } from '../i18n.js';
 import { session, cart, cartCount, cartTotal, homeOf } from '../store.js';
-import { actions, forms, inputs, navigate, rerender, refresh, poll, toast, announce } from '../router.js';
+import { actions, forms, inputs, navigate, rerender, refresh, poll, toast, announce, openModal, closeModal } from '../router.js';
 import { icon } from '../icons.js';
 import * as C from '../components.js';
 import { maybeStartTour } from '../tour.js';
 import { pickupSlots, slotAllowed, hoursText } from '../pickup.js';
+import * as D from '../diet.js';
 
 const { esc, money, unit, hhmm } = C;
 const phone = (inner) => `<div class="phone">${inner}</div>`;
@@ -372,7 +373,12 @@ export async function restaurantPage({ rid }) {
   const [r, menu, wait] = await Promise.all([api.getRestaurant(rid), api.getMenu(rid), api.getWaitEstimate(rid)]);
   const canOrder = r.is_open && r.is_accepting_orders;
   const cat = selectedCategory[rid] ?? menu.categories[0]?.id;
-  const items = menu.categories.find((c) => c.id === cat)?.items ?? [];
+  const all = menu.categories.find((c) => c.id === cat)?.items ?? [];
+  // 飲食篩選：這家有任何品項標了飲食標示才出現；篩選條件存在這台裝置上
+  const tagged = menu.categories.some((c) => c.items.some((i) => D.tagsOf(i).length));
+  const f = D.getFilter();
+  const filtering = tagged && D.filterOn(f);
+  const items = filtering ? all.filter((i) => D.matches(i, f)) : all;
   // 購物車裡這家的品項（別家的不影響這頁）
   const mine = cart.store(rid)?.items ?? [];
   const inCart = (id) => mine.filter((i) => i.menu_item_id === id).reduce((s, i) => s + i.qty, 0);
@@ -401,11 +407,58 @@ export async function restaurantPage({ rid }) {
         </div>
       </section>
       ${canOrder ? '' : C.Note({ text: closedText })}
+      ${tagged ? dietBar(f, filtering ? { shown: items.length, total: all.length } : null) : ''}
       ${C.Tabs(menu.categories.map((x) => ({ name: x.name, selected: x.id === cat, action: 'menu-category', data: { rid, cat: x.id } })), { sticky: true, label: t('a11y.menu_categories') })}
       <h2 class="visually-hidden">${esc(menu.categories.find((c) => c.id === cat)?.name ?? '')}</h2>
-      <ul class="igrid">${items.map((i) => C.ItemCard(i, rid, { inCart: inCart(i.id), canOrder, quickQty: quickQty(i) })).join('') || `<li class="empty">${esc(t('menu.empty'))}</li>`}</ul>
+      <ul class="igrid">${items.map((i) => C.ItemCard(i, rid, { inCart: inCart(i.id), canOrder, quickQty: quickQty(i) })).join('') || `<li class="empty">${esc(t(all.length ? 'diet.f.none' : 'menu.empty'))}</li>`}</ul>
     </main>
     ${mine.length ? `<div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label: `${t('menu.checkout')} · ${t('cart.count', { n: cartCount({ items: mine }) })}`, figure: money(cartTotal({ items: mine })), href: 'cart' })}</div>` : ''}`);
+}
+// 菜單上方的飲食篩選列：按鈕打開篩選對話框；有篩選時顯示條件和「清除」
+function dietBar(f, count) {
+  const on = D.filterOn(f);
+  return `<div class="dbar" role="group" aria-label="${esc(t('diet.f.title'))}">
+    <button type="button" class="btn btn--sm${on ? ' btn--on' : ''}" data-action="diet-open" aria-haspopup="dialog">${esc(t('diet.f.button'))}</button>
+    <span class="dsum">${esc(on ? D.filterText(f) : t('diet.f.off'))}${count ? `<span class="num"> · ${esc(t('diet.f.count', { n: count.shown, total: count.total }))}</span>` : ''}</span>
+    ${on ? `<button type="button" class="lnk" data-action="diet-clear">${esc(t('diet.f.clear'))}</button>` : ''}
+    ${on && f.avoid.length ? `<p class="hint dnote">${esc(t('diet.f.unmarked'))}</p>` : ''}
+  </div>`;
+}
+const radio = (name, value, cur, label) => `<label class="dopt"><input type="radio" name="${name}" value="${esc(value)}"${cur === value ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+const check = (name, value, on, label) => `<label class="dopt"><input type="checkbox" name="${name}" value="${esc(value)}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+actions['diet-open'] = () => {
+  const f = D.getFilter();
+  openModal(`<form class="dialog" data-form="diet-filter" role="dialog" aria-modal="true" aria-labelledby="diet-title">
+    <div class="dialog__head"><h2 id="diet-title">${esc(t('diet.f.title'))}</h2><button type="button" class="icon-btn" data-action="modal-close" aria-label="${esc(t('common.close'))}">${icon('x')}</button></div>
+    <fieldset class="dset"><legend>${esc(t('diet.f.veg'))}</legend>
+      ${radio('veg', '', f.veg, t('diet.f.veg_any'))}${radio('veg', 'vegetarian', f.veg, t('diet.f.veg_vegetarian'))}${radio('veg', 'vegan', f.veg, t('diet.f.veg_vegan'))}
+    </fieldset>
+    <fieldset class="dset"><legend>${esc(t('diet.f.spicy'))}</legend>${check('no_spicy', '1', f.no_spicy, t('diet.f.no_spicy'))}</fieldset>
+    <fieldset class="dset"><legend>${esc(t('diet.f.avoid'))}</legend>
+      <div class="dgrid">${D.ALLERGENS.map((x) => check('avoid', x, f.avoid.includes(x), t('diet.name.' + x))).join('')}</div>
+    </fieldset>
+    <p class="hint">${esc(t('diet.f.disclaimer'))}</p>
+    <div class="dialog__foot"><span class="grow"></span>
+      ${C.Button({ label: t('common.cancel'), style: 'text', size: 'sm', action: 'modal-close' })}
+      ${C.Button({ label: t('diet.f.apply'), style: 'primary', size: 'sm', type: 'submit' })}
+    </div>
+  </form>`);
+};
+forms['diet-filter'] = async (fd) => {
+  D.setFilter({ veg: String(fd.get('veg') || ''), no_spicy: fd.get('no_spicy') === '1', avoid: D.ALLERGENS.filter((x) => fd.getAll('avoid').includes(x)) });
+  closeModal();
+  await afterDietChange();
+};
+actions['diet-clear'] = async () => {
+  D.setFilter({ veg: '', no_spicy: false, avoid: [] });
+  await afterDietChange();
+};
+// 重畫後唸出結果：「篩選後這個分類有 3 項」
+async function afterDietChange() {
+  await rerender();
+  if (!document.getElementById('app').contains(document.activeElement)) document.querySelector('[data-action="diet-open"]')?.focus({ preventScroll: true });
+  const n = document.querySelectorAll('.igrid .iwrap').length;
+  announce(D.filterOn(D.getFilter()) ? t('diet.f.result', { n }) : t('diet.f.cleared', { n }));
 }
 actions['menu-category'] = async (d, el) => {
   selectedCategory[d.rid] = d.cat;
@@ -496,6 +549,7 @@ export async function itemPage({ rid, iid }) {
         <h2>${esc(item.name)}</h2><span class="p">${unit(item.price)}</span>
         <p class="mt">${esc(r.name)} · ${esc(r.location)} · ${esc(t('item.prep', { n: item.prep_minutes }))}</p>
         ${item.description ? `<p class="desc">${esc(item.description)}</p>` : ''}
+        ${dietLine(item)}
         ${C.SampleTag()}
       </section>
       ${canOrder ? '' : C.Note({ text: t(sold ? 'item.sold_out_hint' : 'item.closed_hint'), kind: sold ? 'err' : '' })}
@@ -506,6 +560,12 @@ export async function itemPage({ rid, iid }) {
       <div class="qrow"><span>${esc(t('item.qty'))}</span>${canOrder ? C.QtyStepper({ qty: d.qty, action: 'item-qty', data: { key }, min: 1, max: 20, name: item.name }) : ''}</div>
     </main>
     <div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label, figure: canOrder ? money(unitPrice(item, d) * d.qty) : '', action: 'add-to-cart', data: { rid, iid }, disabled: !canOrder })}</div>`);
+}
+// 品項頁的飲食標示：標籤＋「依店家標示，有過敏請先問店家」
+function dietLine(item) {
+  const tags = D.tagsOf(item);
+  if (!tags.length) return '';
+  return `<div class="dline"><span class="visually-hidden">${esc(t('diet.label'))}</span>${C.DietTags(tags)}<p class="hint">${esc(t('diet.disclaimer'))}</p></div>`;
 }
 actions['pick-option'] = (d) => {
   const sel = itemDraft[d.key].sel;
@@ -805,7 +865,7 @@ export async function ordersPage() {
       <span class="r"><b>${money(o.total)}</b><span${o.status === 'cancelled' ? ' class="x"' : ''}>${esc(t('pass.st.' + o.status))}</span></span>
       <span class="mt num">${C.mmdd(o.created_at)} · ${hhmm(o.created_at)}${o.pickup_type === 'scheduled' ? ` · ${esc(t('order.booked_short', { time: C.pickupText(o.pickup_time) }))}` : ''}</span>
       <span class="its">${esc(C.itemsSummary(o.items, t('fmt.list_sep')))}</span>
-      <button type="button" class="lnk" data-action="reorder" data-id="${esc(o.id)}">${esc(t('orders.reorder'))}</button>
+      <button type="button" class="lnk" data-action="reorder" data-id="${esc(o.id)}" aria-label="${esc(t('reorder.label', { name: o.restaurant_name, no: o.pickup_number }))}">${esc(t('orders.reorder'))}</button>
     </li>`;
   return phone(`${C.TopBar({ title: t('nav.orders') })}
     <main class="main">
@@ -816,14 +876,64 @@ export async function ordersPage() {
     </main>
     ${C.BottomNav({ active: 'orders' })}`);
 }
-actions.reorder = async (d) => {
-  const o = await api.getOrder(d.id);
-  // 加進購物車裡這家那一組（別家的不動，這家原本有的也留著）
-  const items = [...(cart.store(o.restaurant_id)?.items ?? [])];
-  for (const i of o.items) items.push({ line_id: newLineId(), menu_item_id: i.menu_item_id, name: i.name, option_ids: i.option_ids, options_label: i.options_label || '', unit_price: i.unit_price, qty: i.qty, note: '' });
-  cart.setStore(o.restaurant_id, o.restaurant_name, items, { front: true });
-  navigate('cart');
+actions.reorder = async (d, el) => {
+  // 連點兩下不會加兩次
+  if (el?.getAttribute('aria-busy') === 'true') return;
+  el?.setAttribute('aria-busy', 'true');
+  try {
+    const o = await api.getOrder(d.id);
+    // 用現在的菜單重算：價格、規格可能改過，品項可能售完或下架了
+    const [r, menu] = await Promise.all([api.getRestaurant(o.restaurant_id), api.getMenu(o.restaurant_id)]);
+    const now = new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i]));
+    const items = [...(cart.store(o.restaurant_id)?.items ?? [])];
+    const gone = [];
+    let added = 0;
+    let repriced = false;
+    let adjusted = false;
+    for (const line of o.items) {
+      const item = now.get(line.menu_item_id);
+      if (!item || item.is_sold_out || item.is_available === false) { gone.push(line.name); continue; }
+      const { chosen, changed } = reorderChoices(item, line.option_ids || []);
+      if (changed) adjusted = true;
+      const unit_price = item.price + chosen.reduce((s, x) => s + x.price_delta, 0);
+      if (unit_price !== line.unit_price) repriced = true;
+      const note = String(line.note || '').trim();
+      const option_ids = chosen.map((x) => x.id);
+      // 同品項、同規格、同備註的併成一行（跟從品項頁加入一樣）
+      const same = items.find((l) => l.menu_item_id === item.id && (l.note || '') === note && sameIds(l.option_ids || [], option_ids));
+      if (same) same.qty = Math.min(20, same.qty + line.qty);
+      else items.push({ line_id: newLineId(), menu_item_id: item.id, name: item.name, option_ids, options_label: C.optionsText(chosen.map((x) => x.label)), unit_price, qty: Math.min(20, line.qty), note });
+      added += line.qty;
+    }
+    const names = gone.join(t('fmt.list_sep'));
+    if (!added) {
+      toast(t(gone.length ? 'reorder.none' : 'reorder.empty', { names }));
+      return;
+    }
+    cart.setStore(o.restaurant_id, r?.name || o.restaurant_name, items, { front: true });
+    const msg = [t('reorder.added', { n: added }), gone.length && t('reorder.skipped', { names }), repriced && t('reorder.repriced'), adjusted && t('reorder.adjusted')]
+      .filter(Boolean).join(t('reorder.sep'));
+    navigate('cart');
+    toast(msg);
+  } finally {
+    if (el?.isConnected) el.removeAttribute('aria-busy');
+  }
 };
+// 上次選的規格對到現在的菜單：還在的照舊；必選群組沒選到（選項被拿掉或群組新加的）就用第一個；
+// 選填的超過上限就只留前面的
+function reorderChoices(item, ids) {
+  const picked = new Set(ids);
+  const chosen = [];
+  let changed = false;
+  for (const g of item.option_groups) {
+    let hits = g.choices.filter((c) => picked.has(`${g.id}:${c.id}`));
+    if (g.required && hits.length !== 1 && g.choices.length) { hits = [hits[0] ?? g.choices[0]]; changed = true; }
+    if (!g.required && hits.length > g.max_select) { hits = hits.slice(0, g.max_select); changed = true; }
+    chosen.push(...hits.map((c) => ({ id: `${g.id}:${c.id}`, label: c.label, price_delta: c.price_delta })));
+  }
+  if (chosen.length !== picked.size) changed = true;
+  return { chosen, changed };
+}
 
 // ======================= C11 我的帳號 =======================
 export async function profilePage() {

@@ -117,6 +117,7 @@ def test_staff_can_create_update_and_delete(
         "is_available": True,
         "image_url": None,
         "option_groups": [],
+        "dietary_tags": [],
     }
 
     # PATCH changes only what is sent
@@ -312,3 +313,72 @@ def test_add_on_validation(
             headers=staff,
         )
         assert response.status_code == 422, groups
+
+
+def test_items_carry_dietary_tags(
+    client: TestClient, staff: dict[str, str], beef_noodles: dict
+) -> None:
+    # Untagged items (every item made before this field existed) have none
+    plain = client.post("/api/menu-items", json=beef_noodles, headers=staff)
+    assert plain.status_code == 201, plain.text
+    assert plain.json()["dietary_tags"] == []
+
+    # Repeats are dropped and the tags come back in a fixed order
+    created = client.post(
+        "/api/menu-items",
+        json={**beef_noodles, "dietary_tags": ["gluten", "spicy", "soy", "spicy"]},
+        headers=staff,
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert item["dietary_tags"] == ["spicy", "gluten", "soy"]
+    assert client.get(f"/api/menu-items/{item['id']}").json() == item
+
+    # Changing another field leaves the tags alone; [] removes them
+    url = f"/api/menu-items/{item['id']}"
+    price = client.patch(url, json={"price": 130}, headers=staff).json()
+    assert price["dietary_tags"] == ["spicy", "gluten", "soy"]
+    ignored = client.patch(url, json={"dietary_tags": None}, headers=staff).json()
+    assert ignored["dietary_tags"] == ["spicy", "gluten", "soy"]
+    veggie = client.patch(
+        url, json={"dietary_tags": ["vegetarian", "egg"]}, headers=staff
+    ).json()
+    assert veggie["dietary_tags"] == ["vegetarian", "egg"]
+    cleared = client.patch(url, json={"dietary_tags": []}, headers=staff).json()
+    assert cleared["dietary_tags"] == []
+
+
+def test_dietary_tag_validation(
+    client: TestClient, staff: dict[str, str], beef_noodles: dict
+) -> None:
+    for tags in (
+        ["halal"],  # not a tag we know
+        ["vegan", "milk"],  # vegan dishes have no milk, egg, fish or shellfish
+        ["vegan", "egg"],
+        ["vegetarian", "shellfish"],  # vegetarian dishes have no fish or shellfish
+        "spicy",  # a list, not a string
+    ):
+        response = client.post(
+            "/api/menu-items",
+            json={**beef_noodles, "dietary_tags": tags},
+            headers=staff,
+        )
+        assert response.status_code == 422, tags
+
+    created = client.post("/api/menu-items", json=beef_noodles, headers=staff).json()
+    bad = client.patch(
+        f"/api/menu-items/{created['id']}",
+        json={"dietary_tags": ["vegan", "fish"]},
+        headers=staff,
+    )
+    assert bad.status_code == 422
+
+
+def test_dietary_tag_names_match_the_list() -> None:
+    from typing import get_args
+
+    from app.menu.schemas import DIETARY_TAGS, DietaryTag
+
+    # The Literal type (what the API accepts) and the tuple (the display order)
+    assert set(get_args(DietaryTag)) == set(DIETARY_TAGS)
+    assert len(DIETARY_TAGS) == len(set(DIETARY_TAGS))

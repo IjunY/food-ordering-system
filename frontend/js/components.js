@@ -1,6 +1,7 @@
 // 元件（紫色取餐券版，設計規則見根目錄 DESIGN.md）。參數名稱沿用 API 欄位（restaurant.name、order.status…）。
 import { t, getLang } from './i18n.js';
 import { icon } from './icons.js';
+import { tagsOf, tagsText, tagText } from './diet.js';
 import { cart, cartCount } from './store.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -218,16 +219,23 @@ export function StallCard(r, cartN = 0) {
 export function ItemCard(item, rid, { inCart = 0, canOrder = true, quickQty = null } = {}) {
   const sold = item.is_sold_out || item.is_available === false;
   const quick = quickQty != null && canOrder && !sold;
-  const label = `${item.name}, ${unit(item.price)}${sold ? ', ' + t('menu.sold_out') : ''}${inCart ? ', ' + t('menu.in_cart', { n: inCart }) : ''}`;
+  const tags = tagsOf(item);
+  const label = `${item.name}, ${unit(item.price)}${tags.length ? ', ' + tagsText(tags) : ''}${sold ? ', ' + t('menu.sold_out') : ''}${inCart ? ', ' + t('menu.in_cart', { n: inCart }) : ''}`;
   const data = { rid, iid: item.id };
   const ctl = !quick ? ''
     : quickQty > 0 ? `<span class="qadd">${QtyStepper({ qty: quickQty, action: 'quick-add', data, small: true, max: 20, name: item.name })}</span>`
     : `<span class="qadd"><button type="button" class="add" data-action="quick-add" data-delta="1"${dataAttrs(data)} aria-label="${esc(t('menu.quick_add', { name: item.name }))}">${icon('plus')}</button></span>`;
   return `<li class="iwrap"><a class="icard${sold ? ' out' : ''}" href="#item-${esc(rid)}-${esc(item.id)}" aria-label="${esc(label)}">
     <span class="iimg">${Photo({ url: item.image_url, alt: '', kind: 'card' })}${sold ? `<span class="sold">${esc(t('menu.sold_out'))}</span>` : ''}${inCart ? `<span class="incart">${esc(t('menu.in_cart', { n: inCart }))}</span>` : ''}</span>
-    <span class="ibody"><span class="nm">${esc(item.name)}</span>
+    <span class="ibody"><span class="nm">${esc(item.name)}</span>${DietTags(tags, { small: true })}
       <span class="ifoot"><span class="p">${unit(item.price)}</span>${sold || !canOrder || quick ? '' : `<span class="add" aria-hidden="true">${icon('plus')}</span>`}</span></span>
   </a>${ctl}</li>`;
+}
+
+// 飲食標示小標籤（素、辣、含花生…）。沒有標示就什麼都不放，版面跟原本一樣
+export function DietTags(tags, { small = false } = {}) {
+  if (!tags.length) return '';
+  return `<span class="chips dtags${small ? ' dtags--sm' : ''}">${tags.map((x) => `<span class="dt-${esc(x)}">${esc(tagText(x))}</span>`).join('')}</span>`;
 }
 
 export const optionsText = (labels) => labels.filter(Boolean).join(t('fmt.list_sep'));
