@@ -86,6 +86,11 @@ function toRestaurant(v, items = []) {
     allow_cash_on_pickup: true, allow_scheduled_pickup: v.allow_scheduled_pickup, pickup_hours: v.pickup_hours || [],
     // 店家設定頁編輯用（兩種語言）
     edit: { name: v.name, location: v.location, description: v.description, opening_hours: v.opening_hours, area: v.area },
+    // 首頁搜尋用：店名和品項名稱，中英文都比對（js/pages/customer.js 的 matchStall）
+    search: {
+      names: [v.name.zh, v.name.en],
+      dishes: items.map((i) => ({ id: String(i.id), name: loc(i.item_name), price: i.price, keys: [i.item_name.zh, i.item_name.en] })),
+    },
   };
 }
 

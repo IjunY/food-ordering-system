@@ -73,6 +73,11 @@ function outRestaurant(d, r) {
     owner_account: r.owner_account, today_order_count: r.today_order_count,
     allow_cash_on_pickup: r.allow_cash_on_pickup, allow_scheduled_pickup: r.allow_scheduled_pickup, pickup_hours: r.pickup_hours || [],
     concurrent_capacity: r.concurrent_capacity, pickup_hold_minutes: r.pickup_hold_minutes,
+    // 首頁搜尋用：店名和品項名稱，中英文都比對（和 real/api.js 同一個格式）
+    search: {
+      names: [r.name.zh, r.name.en],
+      dishes: (d.menus[r.id]?.items || []).map((i) => ({ id: i.id, name: loc(i.name), price: i.price, keys: [i.name.zh, i.name.en] })),
+    },
   };
 }
 function outItem(i) {
