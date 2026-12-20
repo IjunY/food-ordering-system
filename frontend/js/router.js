@@ -141,7 +141,8 @@ export function toast(msg) {
   toastTextTimer = setTimeout(() => { el.textContent = msg; }, 30);
   el.classList.add('is-shown');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-shown'), 2400);
+  // 長的訊息（例如再點一次的結果）多留一下，讀得完
+  toastTimer = setTimeout(() => el.classList.remove('is-shown'), Math.min(6000, Math.max(2400, String(msg).length * 120)));
 }
 
 // 只給螢幕報讀唸的訊息（畫面上看不到），例如「已加入，購物車共 2 份」。
@@ -158,7 +159,8 @@ export function announce(msg) {
 // 對話框：打開時焦點移進去、Tab 不會跑到後面的頁面、Esc 關閉，關掉後焦點回到原本按的按鈕
 let modalOpener = null;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const modalFocusables = () => [...document.querySelectorAll(`#modal-root ${FOCUSABLE}`)].filter((el) => !el.closest('[hidden]'));
+// 在 #modal-root 裡面找（FOCUSABLE 是用逗號分開的好幾個選擇器，不能直接在前面接 "#modal-root "）
+const modalFocusables = () => [...document.getElementById('modal-root').querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
 function modalKeys(ev) {
   if (!document.getElementById('modal-root').firstElementChild) return;
   if (ev.key === 'Escape') { ev.preventDefault(); closeModal(); return; }

@@ -97,6 +97,17 @@ into a database that already has other vendors:
   `prep_minutes` and `option_groups` (add-ons such as rice amount or toppings).
   Orders keep the add-ons and note the customer picked, and the price includes
   the add-ons.
+- Menu items also have `dietary_tags`, set by the vendor in the menu editor:
+  `vegan`, `vegetarian`, `spicy`, and the allergens `peanut`, `tree_nut`,
+  `milk`, `egg`, `gluten`, `soy`, `fish`, `shellfish`, `sesame`. The API
+  rejects a vegan item that contains milk, egg, fish or shellfish, and a
+  vegetarian item that contains fish or shellfish. Customers see the tags on
+  the menu and can filter a vendor's menu by them. An empty list means nothing
+  is marked, not that the item is free of allergens. Re-running the seed keeps
+  the tags.
+- "Reorder" on a past order adds its items to the cart again with today's
+  prices and options and the original notes; items that are sold out or gone
+  are skipped and the customer is told which ones.
 - Photos uploaded in the app (`POST /api/uploads`, staff and admins) are saved
   in `uploads/` (a Docker volume) and served at `/uploads/...`.
 

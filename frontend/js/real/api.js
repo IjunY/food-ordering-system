@@ -95,6 +95,7 @@ function toItem(row, category_id) {
     price: row.price, prep_minutes: row.prep_minutes,
     // 資料庫只有「供應中」一個開關；關掉就是售完（顧客看得到但不能點）
     is_available: row.is_available, is_sold_out: !row.is_available, image_url: row.image_url,
+    dietary_tags: row.dietary_tags ?? [],
     option_groups: row.option_groups.map((g) => ({
       id: g.id, name: loc(g.name), required: g.required, max_select: g.max_select,
       choices: g.choices.map((c) => ({ id: c.id, label: loc(c.label), price_delta: c.price_delta })),
@@ -385,7 +386,8 @@ export async function adminListMenuItems() {
 }
 
 // data：{ id?, name: {zh,en}, category: {zh,en}, description: {zh,en}, price, prep_minutes, is_available, image_url,
-//         option_groups: [{ id, name: {zh,en}, required, max_select, choices: [{ id, label: {zh,en}, price_delta }] }] }
+//         option_groups: [{ id, name: {zh,en}, required, max_select, choices: [{ id, label: {zh,en}, price_delta }] }],
+//         dietary_tags: ['vegetarian', 'spicy', 'peanut', …] }
 export async function adminSaveMenuItem(data) {
   const body = {
     item_name_zh: data.name.zh, item_name_en: data.name.en,
@@ -395,6 +397,7 @@ export async function adminSaveMenuItem(data) {
     image_url: data.image_url || null,
     option_groups: data.option_groups,
   };
+  if (data.dietary_tags) body.dietary_tags = data.dietary_tags;
   const row = data.id
     ? await http('PATCH', `/menu-items/${encodeURIComponent(data.id)}`, body)
     : await http('POST', '/menu-items', { ...body, vendor_id: await myVendorId() });
