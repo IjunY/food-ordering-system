@@ -157,6 +157,15 @@ a.pass:focus-visible { outline-offset: 3px; border-radius: var(--r-pass); }
 .scard .wait { color: var(--mute); font-weight: 400; }
 .scard.closed .photo { filter: grayscale(1); opacity: .7; }
 .scard.closed .nm { color: var(--mute); }
+/* 搜尋時符合的品項：列在攤位卡下面，點了進品項頁 */
+.sgrid > li.has-hits { flex-direction: column; gap: 6px; }
+.sgrid > li.has-hits .scard { flex: none; }
+.hits { display: grid; gap: 2px; padding: 4px 0; border-radius: var(--r-card); background: var(--card-white); box-shadow: var(--sh-card); }
+.hits a { display: flex; justify-content: space-between; gap: 6px; padding: 6px 12px; font-size: 13px; color: var(--ink); }
+.hits a:hover .hn { color: var(--nthu-purple); text-decoration: underline; }
+.hits .hn { min-width: 0; overflow-wrap: anywhere; }
+.hits .hp { flex: none; color: var(--mute); }
+.hits .more { color: var(--nthu-purple); font-weight: 700; }
 
 /* 分類／區域分頁 */
 .tabs { display: flex; gap: 24px; padding: 0 var(--gutter); border-bottom: 1px solid var(--hairline); overflow-x: auto; scrollbar-width: none; }

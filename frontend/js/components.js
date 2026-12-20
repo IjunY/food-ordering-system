@@ -200,17 +200,25 @@ export function Pass(o, { mode = 'mini', href = '', extra = '', snapping = false
 }
 
 // 攤位卡（首頁兩欄）：cartN＝購物車裡這家的件數
-export function StallCard(r, cartN = 0) {
+// hits：搜尋時符合關鍵字的品項 [{id, name, price}]，列在卡片下面，點了直接進品項頁
+// （連結不能放在 <a> 裡，所以放在卡片外面）
+const MAX_HITS = 3;
+export function StallCard(r, cartN = 0, hits = []) {
   const open = r.is_open && r.is_accepting_orders !== false;
   const state = open
     ? `<span class="on">${esc(t('home.open'))}</span>`
     : `<span class="off">${esc(r.is_open ? t('restaurant.paused') : t('wait.closed'))}</span>`;
   const side = cartN ? `<span class="cartn">${esc(t('home.in_cart', { n: cartN }))}</span>` : open ? `<span class="wait">${esc(t('wait.minutes', { n: r.wait_minutes }))}</span>` : '';
-  return `<li><a class="scard${open ? '' : ' closed'}" href="#r-${esc(r.id)}" style="--sc:${tint(r.id)}">
+  const more = hits.length - MAX_HITS;
+  const hitList = hits.length ? `<ul class="hits" aria-label="${esc(t('home.hits', { name: r.name }))}">
+    ${hits.slice(0, MAX_HITS).map((d) => `<li><a href="#item-${esc(r.id)}-${esc(d.id)}"><span class="hn">${esc(d.name)}</span><span class="hp">${unit(d.price)}</span></a></li>`).join('')}
+    ${more > 0 ? `<li><a class="more" href="#r-${esc(r.id)}">${esc(t('home.hits_more', { n: more }))}</a></li>` : ''}
+  </ul>` : '';
+  return `<li${hits.length ? ' class="has-hits"' : ''}><a class="scard${open ? '' : ' closed'}" href="#r-${esc(r.id)}" style="--sc:${tint(r.id)}">
     ${Photo({ url: r.image_url, alt: '', kind: 'card' })}
     <span class="body"><span class="nm">${esc(r.name)}</span><span class="mt">${esc(r.location)}</span><span class="mt">${esc(r.opening_hours_label)}</span>
       <span class="st">${state}${side}</span></span>
-  </a></li>`;
+  </a>${hitList}</li>`;
 }
 
 // 品項卡（菜單兩欄）：整張卡是連結，點了進品項頁（選規格、寫備註）

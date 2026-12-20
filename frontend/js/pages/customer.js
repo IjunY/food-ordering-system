@@ -318,12 +318,26 @@ forms.reset = async (fd, form) => {
 const home = { location: 'all', sort: 'wait', q: '', list: [] };
 const LOCATIONS = [['all', 'home.loc_all'], ['shuimu', 'home.loc_shuimu'], ['snack', 'home.loc_snack'], ['fengyun', 'home.loc_fengyun']];
 
+// 搜尋：店名或品項名稱含有關鍵字就列出（中英文都比對，不分大小寫、全半形）。
+// 回傳 null＝不符合；否則是符合的品項（只符合店名時是空陣列）
+const norm = (s) => String(s ?? '').normalize('NFKC').toLowerCase();
+function matchStall(r, q) {
+  if (!q) return [];
+  const has = (keys) => keys.some((k) => norm(k).includes(q));
+  const s = r.search || { names: [r.name], dishes: [] };
+  const dishes = s.dishes.filter((d) => has(d.keys));
+  return dishes.length || has(s.names) ? dishes : null;
+}
+
 function restaurantListHtml() {
-  const q = home.q.trim().toLowerCase();
+  const q = norm(home.q.trim());
   const c = cart.get();
-  const list = home.list.filter((r) => (home.location === 'all' || r.area === home.location) && (!q || r.name.toLowerCase().includes(q)));
-  return list.length
-    ? list.map((r) => C.StallCard(r, cartCount(c.stores.find((x) => x.restaurant_id === r.id)))).join('')
+  const rows = home.list
+    .filter((r) => home.location === 'all' || r.area === home.location)
+    .map((r) => [r, matchStall(r, q)])
+    .filter(([, hits]) => hits);
+  return rows.length
+    ? rows.map(([r, hits]) => C.StallCard(r, cartCount(c.stores.find((x) => x.restaurant_id === r.id)), hits)).join('')
     : `<li class="empty">${esc(t('home.empty'))}</li>`;
 }
 
