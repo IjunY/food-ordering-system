@@ -1,0 +1,32 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scrollbar-width: thin; scrollbar-color: var(--field-stroke) transparent; scroll-padding-top: 120px; }
+html, body { overflow-x: clip; }
+body { margin: 0; min-height: 100dvh; background: var(--lilac-ground); color: var(--ink); font: 400 16px/1.45 var(--font-body); -webkit-font-smoothing: antialiased; caret-color: var(--nthu-purple); }
+::selection { background: var(--purple-tint); color: var(--purple-deep); }
+:focus-visible { outline: 2px solid var(--nthu-purple); outline-offset: 2px; border-radius: 3px; }
+
+h1, h2, h3, p, dl, dd, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+h1, h2, h3 { font-weight: 700; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; min-width: 0; }
+h1:focus { outline: 0; } /* 換頁時焦點移到標題，不需要框線 */
+p { text-wrap: pretty; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+button:disabled { cursor: not-allowed; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+img, svg { display: block; max-width: 100%; }
+[hidden] { display: none !important; }
+
+/* 中文一律 Noto Sans TC：表單控制項與 placeholder 預設不會繼承字型 */
+html, body, button, input, textarea, select, legend, label { font-family: var(--font-body); }
+input::placeholder, textarea::placeholder { font-family: var(--font-body); color: var(--placeholder); opacity: 1; }
+
+.num { font-family: var(--font-num); font-stretch: 78%; font-variant-numeric: tabular-nums; }
+.lab { font: 700 11px/1.2 var(--font-num); letter-spacing: .16em; text-transform: uppercase; color: var(--mute); }
+.lab:lang(zh-Hant) { letter-spacing: .04em; font-size: 12px; }
+.ico { width: 20px; height: 20px; flex: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

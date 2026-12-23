@@ -2,31 +2,95 @@ name: meal-ordering-app
 
 services:
   db:
-    image: postgres:16
+    image: postgres:18
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  app:
+  # Runs once before the app starts, then exits: brings the database up to date and, on
+  # the first start, loads the demo data (scripts/docker-entrypoint.sh, the image's
+  # entrypoint). Not in the app containers, where every copy would do it at the same time.
+  migrate:
     build: .
-    environment:
+    command: ["true"]
+    environment: &app-environment
       APP_ENV: ${APP_ENV:-dev}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-    ports:
-      - "127.0.0.1:8000:8000"
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
+      PAYMENT_EXPIRE_MINUTES: ${PAYMENT_EXPIRE_MINUTES:-15}
+      # mock (the backend's own checkout page) or linepay (LINE Pay sandbox; needs the two keys below)
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      PAYMENT_LINEPAY_CHANNEL_ID: ${PAYMENT_LINEPAY_CHANNEL_ID:-}
+      PAYMENT_LINEPAY_CHANNEL_SECRET: ${PAYMENT_LINEPAY_CHANNEL_SECRET:-}
+      # Links in emails point here (set it to the LAN address for a demo on other computers)
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      # Email (sign-up codes, "forgot password" links); without MAIL_SMTP_HOST and
+      # MAIL_SMTP_PASSWORD they are printed in the log
+      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-587}
+      MAIL_SMTP_USERNAME: ${MAIL_SMTP_USERNAME:-}
+      MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
+      MAIL_SENDER: ${MAIL_SENDER:-}
+      # Password for the demo accounts. When set, the first start also loads the NTHU
+      # stalls, menus and demo accounts (scripts/docker-entrypoint.sh)
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      # Believe the visitor's address and http/https that nginx passes on. Safe for any
+      # sender because only containers in this file can reach the app.
+      FORWARDED_ALLOW_IPS: "*"
     depends_on:
       db:
         condition: service_healthy
 
+  # Several copies of the app; the proxy below spreads the requests over them
+  app:
+    build: .
+    entrypoint: []  # skips the image's entrypoint: migrate already did that
+    # The Dockerfile's CMD (Compose drops it when the entrypoint is replaced)
+    command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *app-environment
+    deploy:
+      # Each copy opens up to 15 database connections (DB_CONNECTIONS in app/core/db.py)
+      # and Postgres allows 100 in total, so at most 6
+      replicas: ${APP_COPIES:-3}
+    volumes:
+      # Shared by all copies: a photo saved by one is served by the others. Photos also
+      # survive rebuilding the containers.
+      - uploads:/code/uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The load balancer: the address people open
+  proxy:
+    image: nginx:1.30
+    ports:
+      # Only this computer by default. For a demo with other computers on the same
+      # network, set APP_BIND=0.0.0.0 (in .env or on the command line).
+      - "${APP_BIND:-127.0.0.1}:8000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  uploads:

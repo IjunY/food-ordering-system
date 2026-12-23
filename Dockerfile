@@ -29,6 +29,8 @@ FROM python:3.12-slim
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 
 COPY --from=builder /code /code
+# Uploaded photos go here (a volume in docker-compose.yml); the app user must be able to write it
+RUN mkdir -p /code/uploads && chown app:app /code/uploads
 ENV PATH="/code/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
@@ -36,4 +38,9 @@ WORKDIR /code
 USER app
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Before the app starts: database migrations, and the demo data on the first start
+# (scripts/docker-entrypoint.sh). Run through sh so it works without the file's
+# executable bit (e.g. a checkout on Windows).
+ENTRYPOINT ["sh", "/code/scripts/docker-entrypoint.sh"]
+# app/main.py exposes a factory (create_app), not a module-level `app`.
+CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

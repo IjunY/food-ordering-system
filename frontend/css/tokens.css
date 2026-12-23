@@ -1,0 +1,78 @@
+/* 設計 token：名稱與數值照根目錄的 DESIGN.md（The Purple Boarding Pass）。 */
+:root {
+  color-scheme: light;
+
+  /* 主色：外殼與主要動作 */
+  --nthu-purple: #5B2A86;
+  --purple-deep: #45206A;
+  --purple-tint: #F1EBF7;
+  --lavender: #D9C8EE;
+  --on-purple-soft: #EDE4F7;
+
+  /* 點綴：只用在取餐號字首與進度 */
+  --sun-yellow: #FFC23D;
+  --sun-ink: #3D2A00;
+
+  /* 狀態 */
+  --ready-green: #17703F;
+  --cancel-grey: #8A8395;
+  --alert-red: #B42828;
+  --red-deep: #962020;
+  --red-tint: #FBEDED;
+  --red-ink: #7E1C1C;
+  --success-tint: #E8F5EC;
+  --success-ink: #0F4D2A;
+
+  /* 中性 */
+  --lilac-ground: #FAF8FC;
+  --desk: #ECE7F2;
+  --card-white: #FFFFFF;
+  --ink: #1B1426;
+  --mute: #655E70;
+  --placeholder: #766E82;
+  --faint: #B3ABBD;
+  --hairline: #E6E1EC;
+  --field-stroke: #D5CDDF;
+  --control-off: #CFC6DA;
+  --fill: #F7F5FA;
+  --selected-ground: #FBF8FE;
+
+  /* 字：Archivo（壓窄）說數字、代碼、價格、小標；Noto Sans TC 說每一個字 */
+  --font-body: "Noto Sans TC", system-ui, sans-serif;
+  --font-num: "Archivo", "Noto Sans TC", sans-serif;
+
+  /* 圓角階梯 */
+  --r-tag: 4px;
+  --r-tag-lg: 5px;
+  --r-field: 6px;
+  --r-card: 8px;
+  --r-pill: 10px;
+  --r-pass: 14px;
+
+  /* 間距 */
+  --sp-xs: 6px;
+  --sp-sm: 10px;
+  --sp-md: 12px;
+  --sp-inset: 16px;
+  --gutter: 20px;
+  --sp-section: 28px;
+
+  /* 陰影：一律兩層，外層帶紫 */
+  --sh-card: 0 1px 2px rgba(27, 20, 38, .06), 0 4px 14px rgba(91, 42, 134, .08);
+  --sh-card-hover: 0 1px 2px rgba(27, 20, 38, .08), 0 8px 22px rgba(91, 42, 134, .16);
+  --sh-pass: 0 1px 2px rgba(27, 20, 38, .06), 0 6px 18px rgba(91, 42, 134, .10);
+  --sh-pass-hover: 0 1px 2px rgba(27, 20, 38, .08), 0 10px 24px rgba(91, 42, 134, .16);
+  --sh-overlap: 0 1px 2px rgba(27, 20, 38, .06), 0 8px 24px rgba(91, 42, 134, .12);
+  --sh-quiet: 0 1px 2px rgba(27, 20, 38, .06), 0 4px 14px rgba(91, 42, 134, .06);
+  --sh-halo: 0 0 0 3px var(--purple-tint);
+
+  /* 動態：狀態改變用兩格跳動，不淡入 */
+  --snap: 90ms steps(2, end);
+  --dur-micro: 120ms;
+
+  --column-phone: 30rem;
+  --container: 1440px;
+  --header-h: 64px;
+
+  --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+}

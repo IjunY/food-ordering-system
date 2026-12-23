@@ -1,0 +1,80 @@
+// 存在瀏覽器裡的狀態：登入資訊、購物車。localStorage 不能用時（私密視窗等）退回記憶體。
+const memory = new Map();
+
+export function read(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    if (v !== null) return JSON.parse(v);
+  } catch { /* 退回記憶體 */ }
+  return memory.has(key) ? structuredClone(memory.get(key)) : structuredClone(fallback);
+}
+
+export function write(key, value) {
+  memory.set(key, structuredClone(value));
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 只存在記憶體 */ }
+}
+
+export function remove(key) {
+  memory.delete(key);
+  try { localStorage.removeItem(key); } catch { /* 無妨 */ }
+}
+
+// { access_token, user: { id, role, student_id, restaurant_id } }
+export const session = {
+  get: () => read('session', null),
+  set: (s) => write('session', s),
+  clear: () => remove('session'),
+};
+
+// 使用教學（js/tour.js）。進行中的教學：{ role, uid, i: 第幾步, path: 上一次停在哪頁, oid: 店家練習單 }
+// 教學進行中＝練習模式：訂單相關的 API 一律走假資料，不會真的下單或改到真的訂單（見 api.js）
+export const tourState = {
+  get: () => read('tour', null),
+  set: (s) => write('tour', s),
+  clear: () => remove('tour'),
+};
+export const inPractice = () => !!tourState.get();
+// 看完（或略過）教學的帳號：每台瀏覽器各記一份
+const doneKey = (user) => `tour_done:${user.role}:${user.student_id ?? user.id}`;
+export const tourDone = {
+  has: (user) => !!read(doneKey(user), false),
+  set: (user) => write(doneKey(user), true),
+};
+
+// 各身分的起始頁：管理員只管平台，不進店家頁
+export const homeOf = (role) => ({ customer: 'home', staff: 'admin-orders', admin: 'admin-platform' }[role] || 'login');
+
+// 購物車可以同時放好幾家的餐點，依店家分組：{ stores: [{ restaurant_id, restaurant_name, items }] }
+// 一張訂單仍然只限一家：結帳時每家各自送出一張訂單、各自付款（見 pages/customer.js 的 C05）
+// stores 的順序＝最近加過東西的店在最前面
+const EMPTY_CART = { stores: [] };
+// 舊版購物車（只有一家：{ restaurant_id, restaurant_name, items }）讀出來時轉成新格式
+function normalizeCart(c) {
+  if (Array.isArray(c?.stores)) return { stores: c.stores.filter((s) => s.items?.length) };
+  if (c?.restaurant_id && c.items?.length) return { stores: [{ restaurant_id: c.restaurant_id, restaurant_name: c.restaurant_name, items: c.items }] };
+  return structuredClone(EMPTY_CART);
+}
+export const cart = {
+  get: () => normalizeCart(read('cart', EMPTY_CART)),
+  set: (c) => write('cart', normalizeCart(c)),
+  clear: () => write('cart', EMPTY_CART),
+  // 某一家的那一組（沒有就是 null）
+  store: (rid) => cart.get().stores.find((s) => s.restaurant_id === rid) || null,
+  // 改某一家的品項：items 空了就把這家拿掉；front＝移到最前面（剛加東西）
+  setStore(rid, name, items, { front = false } = {}) {
+    const c = cart.get();
+    const i = c.stores.findIndex((s) => s.restaurant_id === rid);
+    const group = { restaurant_id: rid, restaurant_name: name ?? c.stores[i]?.restaurant_name ?? '', items };
+    if (i >= 0) c.stores.splice(i, 1);
+    if (items.length) {
+      if (front || i < 0) c.stores.unshift(group);
+      else c.stores.splice(i, 0, group);
+    }
+    cart.set(c);
+  },
+  clearStore: (rid) => cart.set({ stores: cart.get().stores.filter((s) => s.restaurant_id !== rid) }),
+};
+// 傳整台購物車（{ stores }）或某一家的那一組（{ items }）都可以
+const linesOf = (c) => c?.items ?? c?.stores?.flatMap((s) => s.items) ?? [];
+export const cartCount = (c) => linesOf(c).reduce((s, i) => s + i.qty, 0);
+export const cartTotal = (c) => linesOf(c).reduce((s, i) => s + i.qty * i.unit_price, 0);
