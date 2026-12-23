@@ -74,8 +74,10 @@ export function LangSwitch({ light = false } = {}) {
 }
 
 // 紫色頂列：back＝是否有返回鍵
-export function TopBar({ title, back = false }) {
-  return `<header class="hdr">${back ? `<button type="button" class="back" data-action="back" aria-label="${esc(t('a11y.back'))}">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1>${LangSwitch()}</header>`;
+// back：上一層頁面的路由（例如攤位頁是 'home'）。按了一定回到那一頁，不是瀏覽器的「上一頁」
+// （加入購物車後會回到攤位頁，瀏覽器的上一頁會是剛剛的品項頁）
+export function TopBar({ title, back = '' }) {
+  return `<header class="hdr">${back ? `<button type="button" class="back" data-action="back" data-to="${esc(back)}" aria-label="${esc(t('a11y.back'))}">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1>${LangSwitch()}</header>`;
 }
 
 // 顧客端底部三個分頁；訂單分頁上的黃色數字＝進行中的訂單數

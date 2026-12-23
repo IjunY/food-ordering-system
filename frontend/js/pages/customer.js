@@ -37,7 +37,7 @@ const miniPass = (o) => {
 };
 
 // 共用動作
-actions.back = () => (history.length > 1 ? history.back() : navigate('home'));
+actions.back = (d) => navigate(d.to || 'home');
 actions.go = (d) => navigate(d.to);
 actions['set-lang'] = (d) => { setLang(d.lang); rerender(); };
 actions.logout = () => { session.clear(); cart.clear(); C.navState.activeOrders = 0; navigate('login'); };
@@ -405,7 +405,7 @@ export async function restaurantPage({ rid }) {
       if (el) el.textContent = waitText(await api.getWaitEstimate(rid));
     }, 30000);
   }
-  return phone(`${C.TopBar({ title: r.name, back: true })}
+  return phone(`${C.TopBar({ title: r.name, back: 'home' })}
     <main class="main" style="--sc:${C.tint(r.id)}">
       <section class="hero${canOrder ? '' : ' closed'}">
         ${C.Photo({ url: r.cover_image_url, alt: r.name, kind: 'cover' })}
@@ -543,7 +543,7 @@ function unitPrice(item, d) {
 
 export async function itemPage({ rid, iid }) {
   const { r, item } = await loadItem(rid, iid);
-  if (!item) return phone(`${C.TopBar({ title: t('item.title'), back: true })}<main class="main"><p class="empty">${esc(t('common.not_found'))}</p></main>`);
+  if (!item) return phone(`${C.TopBar({ title: t('item.title'), back: `r-${rid}` })}<main class="main"><p class="empty">${esc(t('common.not_found'))}</p></main>`);
   const key = `${rid}/${iid}`;
   const d = draftFor(key, item);
   const sold = item.is_sold_out || !item.is_available;
@@ -556,7 +556,7 @@ export async function itemPage({ rid, iid }) {
       </div>
     </fieldset>`).join('');
   const label = sold ? t('menu.sold_out') : open ? t('item.add') : t(r.is_open ? 'restaurant.paused' : 'wait.closed');
-  return phone(`${C.TopBar({ title: item.name, back: true })}
+  return phone(`${C.TopBar({ title: item.name, back: `r-${rid}` })}
     <main class="main itempage" style="--sc:${C.tint(r.id)}">
       <div class="himg">${C.Photo({ url: item.image_url, alt: item.name, kind: 'hero' })}${sold ? `<span class="sold sold--big">${esc(t('menu.sold_out'))}</span>` : ''}</div>
       <section class="ihead">
@@ -767,7 +767,7 @@ export async function payPage({ oid }) {
   const rest = await api.getRestaurant(o.restaurant_id);
   const list = methods.filter((m) => m.method !== 'cash_on_pickup' || rest.allow_cash_on_pickup);
   if (!list.some((m) => m.method === payState.method)) payState.method = list[0].method;
-  return phone(`${C.TopBar({ title: t('pay.title'), back: true })}
+  return phone(`${C.TopBar({ title: t('pay.title'), back: `order-${o.id}` })}
     <main class="main">
       <section class="due">
         <span class="lab">${esc(t('pay.amount_due'))}</span>
@@ -850,7 +850,7 @@ export async function orderStatusPage({ oid }) {
     : `<p class="msg">${esc(t('pass.show'))}</p><p class="upd">${esc(eta)}</p>`;
   const dock = unpaid ? C.Cta({ label: t('orders.pay_now'), href: `pay-${o.id}` })
     : o.status === 'cancelled' && o.restaurant_id ? C.Cta({ label: t('pass.back_to_stall'), href: `r-${o.restaurant_id}` }) : '';
-  return phone(`${C.TopBar({ title: o.restaurant_name, back: true })}
+  return phone(`${C.TopBar({ title: o.restaurant_name, back: 'orders' })}
     <main class="main">
       <div class="passwrap">
         ${C.Pass(o, { mode: 'full', extra: passLines(o), snapping })}
