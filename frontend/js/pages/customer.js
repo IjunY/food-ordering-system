@@ -346,7 +346,7 @@ export async function homePage() {
   home.list = list;
   const active = orders.filter((o) => ACTIVE.includes(o.status));
   C.navState.activeOrders = active.length;
-  poll(idleRerender, active.length ? 5000 : 30000);
+  poll(idleRerender, active.length ? 10000 : 30000);
   const areas = LOCATIONS.map(([k, key]) => ({
     name: t(key), selected: home.location === k, action: 'home-location', data: { loc: k },
     count: k === 'all' ? list.length : list.filter((r) => r.area === k).length,
@@ -838,7 +838,7 @@ export async function orderStatusPage({ oid }) {
   if (was && was !== 'ready' && o.status === 'ready') toast(t('order.ready_toast'));
   else if (snapping) announceStatus(o);
   const live = !['picked_up', 'cancelled'].includes(o.status);
-  if (live) poll(idleRerender, 3000);
+  if (live) poll(idleRerender, 6000);
 
   const unpaid = o.status === 'pending_payment' && !o.payment_method;
   const when = Object.fromEntries(o.status_history.map((h) => [h.status, h.at]));

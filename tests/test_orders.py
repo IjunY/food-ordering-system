@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.auth.states import UserRole
 from app.core.errors import BadRequestError
+from app.orders.models import Order
 from app.orders.pickup import check_pickup_time
 
 Headers = Callable[..., dict[str, str]]
@@ -305,6 +306,67 @@ def test_list_can_filter_by_status(
     ).json()
     assert [o["id"] for o in preparing] == [first["id"]]
     assert [o["id"] for o in confirming] == [second["id"]]
+
+
+def test_board_asks_only_for_unfinished_orders(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    orders = {
+        status: place(client, customer, (menu["noodles"], 1))["id"]
+        for status in ("confirming", "preparing", "ready", "picked up", "cancelled")
+    }
+    steps = {
+        "preparing": ["preparing"],
+        "ready": ["preparing", "ready"],
+        "picked up": ["preparing", "ready", "picked up"],
+        "cancelled": ["cancelled"],
+    }
+    for name, statuses in steps.items():
+        for status in statuses:
+            moved = set_status(client, staff, orders[name], status)
+            assert moved.status_code == 200, moved.text
+
+    board = client.get(
+        "/api/orders",
+        params={"status": ["confirming", "preparing", "ready"], "limit": 200},
+        headers=staff,
+    ).json()
+    assert [o["id"] for o in board] == [
+        orders["ready"],
+        orders["preparing"],
+        orders["confirming"],
+    ]
+
+
+def test_vendor_sees_how_many_orders_it_got_today(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    waiting = place(client, customer, (menu["noodles"], 1))
+    finished = place(client, customer, (menu["noodles"], 1))
+    cancelled = place(client, customer, (menu["noodles"], 1))
+    yesterday = place(client, customer, (menu["noodles"], 1))
+    place(client, customer, (menu["tea"], 1))  # another vendor's
+    for status in ("preparing", "ready", "picked up"):
+        set_status(client, staff, finished["id"], status)
+    set_status(client, staff, cancelled["id"], "cancelled")
+
+    midnight = datetime.now(TAIWAN).replace(hour=0, minute=0, second=0, microsecond=0)
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        session.get_one(Order, yesterday["id"]).created_at = midnight - timedelta(
+            seconds=1
+        )
+        session.get_one(Order, waiting["id"]).created_at = midnight
+        session.commit()
+
+    # The finished one and the one placed exactly at midnight
+    me = client.get("/api/vendors/me", headers=staff).json()
+    assert me["orders_today"] == 2
 
 
 # ---------- status changes ----------

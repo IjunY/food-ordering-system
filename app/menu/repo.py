@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Sequence
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -38,6 +39,22 @@ def queue_counts(session: Session, vendor_ids: Iterable[int]) -> dict[int, int]:
         .group_by(Order.vendor_id)
     ).all()
     return {vendor_id: count for vendor_id, count in rows}
+
+
+def count_orders_since(session: Session, vendor_id: int, since: datetime) -> int:
+    """How many orders the vendor got since the given time, cancelled ones left out."""
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(Order)
+            .where(
+                Order.vendor_id == vendor_id,
+                Order.created_at >= since,
+                Order.status != OrderStatus.CANCELLED,
+            )
+        )
+        or 0
+    )
 
 
 def add_vendor(session: Session, vendor: Vendor) -> Vendor:

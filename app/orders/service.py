@@ -151,7 +151,7 @@ def list_orders(
     session: Session,
     user: User,
     mine: bool = False,
-    status: OrderStatus | None = None,
+    statuses: Sequence[OrderStatus] | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> Sequence[Order]:
@@ -171,7 +171,7 @@ def list_orders(
         session,
         user_id=user_id,
         vendor_id=vendor_id,
-        status=status,
+        statuses=statuses,
         limit=limit,
         offset=offset,
     )

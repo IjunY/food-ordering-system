@@ -51,7 +51,10 @@ def test_staff_registers_their_vendor(
 
     # The account is now linked to it
     assert client.get("/api/auth/me", headers=staff).json()["vendor_id"] == vendor["id"]
-    assert client.get("/api/vendors/me", headers=staff).json() == vendor
+    assert client.get("/api/vendors/me", headers=staff).json() == {
+        **vendor,
+        "orders_today": 0,  # only its own staff see this
+    }
     # ... and it shows up publicly
     assert client.get(f"/api/vendors/{vendor['id']}").json() == vendor
 
