@@ -83,6 +83,9 @@ class OrderItem(Base):
     )
     # The customer's note for this line ("less onion"); empty when there is none
     note: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Group orders (app/groups): the name of the member this line is for, so the
+    # vendor can bag each person's food. None on an ordinary order.
+    for_name: Mapped[str | None] = mapped_column(String(20), default=None)
 
     # link between Order.items
     order: Mapped["Order"] = relationship(back_populates="items")

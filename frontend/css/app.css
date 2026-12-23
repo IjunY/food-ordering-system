@@ -650,3 +650,41 @@ table.data tbody tr:hover { background: var(--fill); }
 .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; }
 .dopt { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
 .dopt input { width: 20px; height: 20px; margin: 0; accent-color: var(--nthu-purple); flex: none; }
+
+/* 團購（多人分帳，js/pages/group.js） */
+.gstart, .gbanner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px var(--gutter) 0; padding: 12px 14px; border-radius: var(--r-tag-lg); background: var(--purple-tint); color: var(--purple-deep); font-size: 14px; }
+.gstart > span, .gbanner > span { flex: 1 1 14rem; min-width: 0; }
+.gbanner .textlink { margin: 0; padding: 6px 4px; }
+.gcode { display: grid; gap: 6px; justify-items: start; margin: 16px var(--gutter) 0; padding: 16px; border-radius: var(--r-card); background: var(--card-white); box-shadow: var(--sh-quiet); }
+.gcode .lab { font-size: 13px; color: var(--mute); }
+.gcode .code { font: 800 34px var(--font-num); font-stretch: 85%; letter-spacing: .14em; color: var(--purple-deep); }
+.gcode__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.gstatus .gowe { margin: 10px var(--gutter) 0; font-size: 16px; font-weight: 700; }
+.gmembers { display: grid; gap: 12px; }
+.gmember { background: var(--card-white); }
+.gmember__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px var(--gutter) 8px; border-bottom: 1px solid var(--hairline); }
+.gmember__head h3 { flex: 1; min-width: 0; font-size: 16px; }
+.gtag { margin-left: 6px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--purple-tint); color: var(--purple-deep); font-size: 12px; font-weight: 400; }
+.gsub { font: 600 18px var(--font-num); font-stretch: 78%; font-variant-numeric: tabular-nums; }
+.gpaid { min-height: 36px; padding: 6px 12px; border: 1.5px solid var(--nthu-purple); border-radius: var(--r-pill); background: var(--card-white); color: var(--nthu-purple); font-size: 13px; font-weight: 700; }
+button.gpaid { cursor: pointer; }
+span.gpaid { border-color: var(--hairline); color: var(--mute); }
+.gpaid.is-on { border-color: var(--ready-green); background: var(--success-tint); color: var(--success-ink); }
+.gempty { padding: 12px var(--gutter); }
+.gq { min-width: 40px; text-align: right; font-size: 16px; }
+.line--off .nm { color: var(--mute); text-decoration: line-through; }
+.line--off .lopt:last-child { color: var(--alert-red); text-decoration: none; }
+.gacts { display: grid; gap: 10px; justify-items: center; padding: 20px var(--gutter) 0; }
+.gwait { padding: 14px; text-align: center; font-size: 15px; color: var(--mute); }
+.gjoin { display: grid; gap: 14px; padding: 20px var(--gutter); }
+.gjoin h2 { font-size: 20px; }
+.gjoin__form { display: grid; gap: 14px; }
+.glist { display: grid; gap: 1px; background: var(--hairline); }
+.grow-link { display: grid; gap: 2px; min-height: 56px; padding: 10px var(--gutter); background: var(--card-white); }
+.grow-link .nm { font-weight: 700; }
+.grow-link .mt { font-size: 13px; color: var(--mute); }
+.gcodeform { display: flex; gap: 8px; align-items: center; padding: 12px var(--gutter) 0; }
+.gcodeform .input { flex: 1; }
+.gcodeform .input input { text-transform: uppercase; }
+.gtip { padding: 6px var(--gutter) 0; }
+.lfor { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--purple-tint); color: var(--purple-deep); font-size: 12px; font-weight: 700; vertical-align: 1px; }
