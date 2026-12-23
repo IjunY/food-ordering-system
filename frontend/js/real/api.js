@@ -66,9 +66,10 @@ const getVendors = () => http('GET', '/vendors');
 const getVendor = (id) => http('GET', `/vendors/${encodeURIComponent(id)}`);
 const getItems = (vendorId) => http('GET', vendorId == null ? '/menu-items' : `/menu-items?vendor_id=${encodeURIComponent(vendorId)}`);
 
-// 全部店家的菜單（很大一包）：首頁和訂單畫面定時更新時只拿備餐時間來估等候時間，所以 5 分鐘內重複用。
+// 全部店家的菜單（很大一包）：首頁和訂單畫面定時更新時不用每次重抓，1 分鐘內重複用
+// （估等候時間、首頁搜尋餐點用）。
 // 攤位頁、購物車另外抓那一家的最新菜單，不受影響；下單時後端也會再檢查價格和有沒有供應
-const ALL_ITEMS_MS = 5 * 60000;
+const ALL_ITEMS_MS = 60000;
 let allItems = { at: 0, promise: null };
 function getAllItems() {
   if (!allItems.promise || Date.now() - allItems.at > ALL_ITEMS_MS) {

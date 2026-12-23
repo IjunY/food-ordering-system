@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 
+from pydantic import TypeAdapter
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +11,7 @@ from app.menu import repo
 from app.menu.models import MenuItem, Vendor
 from app.menu.schemas import (
     MenuItemCreate,
+    MenuItemRead,
     MenuItemUpdate,
     OwnVendorRead,
     VendorCreate,
@@ -20,6 +22,9 @@ from app.orders.pickup import TAIWAN
 
 # Columns that may be emptied by sending null (the photos); null is ignored for the rest
 _NULLABLE = {"image_url", "cover_image_url"}
+
+_VENDOR_LIST = TypeAdapter(list[VendorRead])
+_ITEM_LIST = TypeAdapter(list[MenuItemRead])
 
 
 def _apply(row: Vendor | MenuItem, changes: dict[str, object]) -> None:
@@ -54,6 +59,11 @@ def to_read(session: Session, vendors: Sequence[Vendor]) -> list[VendorRead]:
         )
         for v in vendors
     ]
+
+
+def vendors_json(session: Session) -> bytes:
+    """GET /vendors as finished JSON, the form it is cached in."""
+    return _VENDOR_LIST.dump_json(to_read(session, list_vendors(session)))
 
 
 def get_vendor(session: Session, vendor_id: int) -> Vendor:
@@ -111,6 +121,14 @@ def list_items(
     session: Session, vendor_id: int | None = None, available_only: bool = False
 ) -> Sequence[MenuItem]:
     return repo.list_items(session, vendor_id=vendor_id, available_only=available_only)
+
+
+def items_json(
+    session: Session, vendor_id: int | None = None, available_only: bool = False
+) -> bytes:
+    """GET /menu-items as finished JSON, the form it is cached in."""
+    items = list_items(session, vendor_id=vendor_id, available_only=available_only)
+    return _ITEM_LIST.dump_json(_ITEM_LIST.validate_python(items, from_attributes=True))
 
 
 def get_item(session: Session, item_id: int) -> MenuItem:
