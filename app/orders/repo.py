@@ -25,7 +25,7 @@ def list_orders(
     session: Session,
     user_id: int | None = None,
     vendor_id: int | None = None,
-    status: OrderStatus | None = None,
+    statuses: Sequence[OrderStatus] | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> Sequence[Order]:
@@ -40,6 +40,6 @@ def list_orders(
         query = query.where(Order.user_id == user_id)
     if vendor_id is not None:
         query = query.where(Order.vendor_id == vendor_id)
-    if status is not None:
-        query = query.where(Order.status == status)
+    if statuses:
+        query = query.where(Order.status.in_(statuses))
     return session.scalars(query).all()

@@ -157,6 +157,13 @@ class VendorRead(BaseModel):
     queue_count: int = 0
 
 
+class OwnVendorRead(VendorRead):
+    """A vendor as its own staff see it."""
+
+    # Orders placed since midnight in Taiwan, cancelled ones left out
+    orders_today: int
+
+
 # ---------- Menu items ----------
 class MenuItemCreate(BaseModel):
     vendor_id: int

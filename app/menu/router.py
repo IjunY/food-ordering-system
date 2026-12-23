@@ -9,6 +9,7 @@ from app.menu.schemas import (
     MenuItemCreate,
     MenuItemRead,
     MenuItemUpdate,
+    OwnVendorRead,
     VendorCreate,
     VendorRead,
     VendorUpdate,
@@ -24,9 +25,9 @@ def list_vendors(session: DbSession) -> list[VendorRead]:
 
 
 # Declared before /vendors/{vendor_id} so "me" is not read as an id
-@router.get("/vendors/me", response_model=VendorRead)
-def get_my_vendor(session: DbSession, staff: StaffUser) -> VendorRead:
-    return service.to_read(session, [service.get_own_vendor(session, staff)])[0]
+@router.get("/vendors/me", response_model=OwnVendorRead)
+def get_my_vendor(session: DbSession, staff: StaffUser) -> OwnVendorRead:
+    return service.read_own_vendor(session, staff)
 
 
 @router.get("/vendors/{vendor_id}", response_model=VendorRead)
