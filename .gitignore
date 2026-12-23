@@ -30,3 +30,8 @@ htmlcov/
 
 # Photos uploaded through the app (POST /api/uploads)
 /uploads/
+
+# Loadtest related
+
+loadtest/.tokens.json
+loadtest/results/
