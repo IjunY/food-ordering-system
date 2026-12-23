@@ -157,6 +157,15 @@ a.pass:focus-visible { outline-offset: 3px; border-radius: var(--r-pass); }
 .scard .wait { color: var(--mute); font-weight: 400; }
 .scard.closed .photo { filter: grayscale(1); opacity: .7; }
 .scard.closed .nm { color: var(--mute); }
+/* 搜尋時符合的品項：列在攤位卡下面，點了進品項頁 */
+.sgrid > li.has-hits { flex-direction: column; gap: 6px; }
+.sgrid > li.has-hits .scard { flex: none; }
+.hits { display: grid; gap: 2px; padding: 4px 0; border-radius: var(--r-card); background: var(--card-white); box-shadow: var(--sh-card); }
+.hits a { display: flex; justify-content: space-between; gap: 6px; padding: 6px 12px; font-size: 13px; color: var(--ink); }
+.hits a:hover .hn { color: var(--nthu-purple); text-decoration: underline; }
+.hits .hn { min-width: 0; overflow-wrap: anywhere; }
+.hits .hp { flex: none; color: var(--mute); }
+.hits .more { color: var(--nthu-purple); font-weight: 700; }
 
 /* 分類／區域分頁 */
 .tabs { display: flex; gap: 24px; padding: 0 var(--gutter); border-bottom: 1px solid var(--hairline); overflow-x: auto; scrollbar-width: none; }
@@ -318,7 +327,7 @@ input.switch { appearance: none; border: 0; }
 .ihead { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding: 18px var(--gutter) 4px; }
 .ihead h2 { font-size: 22px; }
 .ihead .p { font-size: 24px; font-weight: 700; }
-.ihead .mt, .ihead .desc { grid-column: 1 / 3; }
+.ihead .mt, .ihead .desc, .ihead .dline { grid-column: 1 / 3; }
 .ihead .mt { font-size: 13px; color: var(--mute); }
 .ihead .sample { grid-column: 1 / 3; justify-self: end; }
 .ogroup { margin: 16px var(--gutter) 0; padding: 6px 0; border-radius: var(--r-card); background: var(--card-white); box-shadow: var(--sh-quiet); }
@@ -621,3 +630,23 @@ table.data tbody tr:hover { background: var(--fill); }
 .tour-off span { flex: 1 1 12rem; }
 .tour-off .btn--text { color: var(--lavender); }
 @media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }
+
+/* 飲食標示（素、辣、過敏原）：沿用 .chips 的紫色小標籤；沒有標示的品項不放，版面不變 */
+.dtags { margin-top: 6px; gap: 4px; }
+.dtags--sm span { padding: 2px 8px; font-size: 12px; line-height: 1.4; }
+.ibody .dtags { margin-top: 2px; }
+.cell-media .dtags { margin-top: 4px; }
+.dline { margin-top: 10px; }
+.dline .dtags { margin-top: 0; }
+.dline .hint { margin-top: 6px; }
+/* 攤位頁的飲食篩選列（只有店家標了飲食標示才出現） */
+.dbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 16px 0; }
+.dbar .dsum { flex: 1; min-width: 0; font-size: 14px; color: var(--mute); }
+.dbar .btn--on { background: var(--purple-tint); }
+.dbar .dnote { flex-basis: 100%; margin: 0; }
+/* 篩選對話框和後台編輯：原生的單選、勾選框 */
+.dset { display: grid; gap: 2px; min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
+.dset > legend { margin-bottom: 4px; padding: 0; font-size: 14px; font-weight: 700; }
+.dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; }
+.dopt { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.dopt input { width: 20px; height: 20px; margin: 0; accent-color: var(--nthu-purple); flex: none; }

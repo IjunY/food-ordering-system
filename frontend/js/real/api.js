@@ -39,7 +39,11 @@ async function send(method, path, { json, blob } = {}) {
     location.hash = 'login';
   }
   if (!res.ok) {
-    const err = new Error(errorMessage(await res.json().catch(() => null), res));
+    const body = await res.json().catch(() => null);
+    // 尖峰時伺服器太忙（503），或 nginx 找不到能接的 app（502、504，回的是 nginx 的網頁不是 JSON）：
+    // 給看得懂的中英文說明。後端自己的 502（例如金流商沒回應）有 detail，照原本的訊息
+    const busy = res.status === 503 || ([502, 504].includes(res.status) && !body?.detail);
+    const err = new Error(busy ? t('common.busy') : errorMessage(body, res));
     err.status = res.status; // 讓呼叫的地方分辨是哪一種錯誤
     throw err;
   }
@@ -101,6 +105,11 @@ function toRestaurant(v, items = []) {
     allow_cash_on_pickup: true, allow_scheduled_pickup: v.allow_scheduled_pickup, pickup_hours: v.pickup_hours || [],
     // 店家設定頁編輯用（兩種語言）
     edit: { name: v.name, location: v.location, description: v.description, opening_hours: v.opening_hours, area: v.area },
+    // 首頁搜尋用：店名和品項名稱，中英文都比對（js/pages/customer.js 的 matchStall）
+    search: {
+      names: [v.name.zh, v.name.en],
+      dishes: items.map((i) => ({ id: String(i.id), name: loc(i.item_name), price: i.price, keys: [i.item_name.zh, i.item_name.en] })),
+    },
   };
 }
 
@@ -110,6 +119,7 @@ function toItem(row, category_id) {
     price: row.price, prep_minutes: row.prep_minutes,
     // 資料庫只有「供應中」一個開關；關掉就是售完（顧客看得到但不能點）
     is_available: row.is_available, is_sold_out: !row.is_available, image_url: row.image_url,
+    dietary_tags: row.dietary_tags ?? [],
     option_groups: row.option_groups.map((g) => ({
       id: g.id, name: loc(g.name), required: g.required, max_select: g.max_select,
       choices: g.choices.map((c) => ({ id: c.id, label: loc(c.label), price_delta: c.price_delta })),
@@ -402,7 +412,8 @@ export async function adminListMenuItems() {
 }
 
 // data：{ id?, name: {zh,en}, category: {zh,en}, description: {zh,en}, price, prep_minutes, is_available, image_url,
-//         option_groups: [{ id, name: {zh,en}, required, max_select, choices: [{ id, label: {zh,en}, price_delta }] }] }
+//         option_groups: [{ id, name: {zh,en}, required, max_select, choices: [{ id, label: {zh,en}, price_delta }] }],
+//         dietary_tags: ['vegetarian', 'spicy', 'peanut', …] }
 export async function adminSaveMenuItem(data) {
   const body = {
     item_name_zh: data.name.zh, item_name_en: data.name.en,
@@ -412,6 +423,7 @@ export async function adminSaveMenuItem(data) {
     image_url: data.image_url || null,
     option_groups: data.option_groups,
   };
+  if (data.dietary_tags) body.dietary_tags = data.dietary_tags;
   const row = data.id
     ? await http('PATCH', `/menu-items/${encodeURIComponent(data.id)}`, body)
     : await http('POST', '/menu-items', { ...body, vendor_id: await myVendorId() });

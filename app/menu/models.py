@@ -84,6 +84,12 @@ class MenuItem(Base):
     option_groups: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, default=list, server_default=text("'[]'")
     )
+    # What the vendor says about the dish: vegetarian / vegan / spicy and the
+    # allergens it contains, from app.menu.schemas.DIETARY_TAGS. Empty: nothing marked
+    # (which does not mean it is free of allergens).
+    dietary_tags: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default=text("'[]'")
+    )
 
     @property
     def item_name(self) -> dict[str, str]:

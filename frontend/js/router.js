@@ -39,7 +39,23 @@ let guard = () => null;
 export function setGuard(fn) { guard = fn; }
 
 let renderSeq = 0;
-export async function render() {
+let lastHtml = '';
+// 只有 data-tick 的文字（例如「更新於 12:00:03」）不同時，算同一個畫面
+const tickless = (html) => html.replace(/(<[^>]*\bdata-tick\b[^>]*>)[^<]*/g, '$1');
+// 定時更新時畫面其實沒變：不要整頁重畫。整頁換掉會讓螢幕報讀（VoiceOver、TalkBack）跳回頁首
+function sameAsShown(html) {
+  if (html === lastHtml) return true;
+  if (tickless(html) !== tickless(lastHtml)) return false;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = tpl.content.querySelectorAll('[data-tick]');
+  const shown = document.querySelectorAll('#app [data-tick]');
+  if (next.length !== shown.length) return false;
+  shown.forEach((el, i) => { el.textContent = next[i].textContent; });
+  lastHtml = html;
+  return true;
+}
+export async function render({ quiet = false } = {}) {
   const seq = ++renderSeq;
   timers.forEach(clearInterval);
   timers = [];
@@ -62,7 +78,9 @@ export async function render() {
     const html = await match.r.page(params);
     // 等資料時使用者已經換頁，或同一頁又重畫了一次（定時更新、切換練習模式）：舊的結果不要蓋掉新的
     if (currentPath() !== path || seq !== renderSeq) return;
+    if (quiet && samePage && sameAsShown(html)) return;
     app.innerHTML = html;
+    lastHtml = html;
     window.scrollTo(0, samePage ? y : 0);
     lastPath = path;
     if (samePage) restoreFocus(focused);
@@ -74,6 +92,7 @@ export async function render() {
     app.innerHTML = `<div class="phone"><div class="main"><div class="state" role="alert">
       <p class="state__title">${escText(t('common.error'))}</p><p>${escText(err.message || String(err))}</p>
       <button type="button" class="btn btn--primary" data-action="retry">${escText(t('common.retry'))}</button></div></div></div>`;
+    lastHtml = '';
     lastPath = path;
   } finally {
     clearTimeout(loadingTimer);
@@ -109,23 +128,74 @@ function focusHeading() {
 }
 
 export const rerender = () => render();
+// 定時更新用：資料沒變就不動畫面（使用者按了東西之後的重畫一律用 rerender）
+export const refresh = () => render({ quiet: true });
 
 let toastTimer;
+let toastTextTimer;
 export function toast(msg) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
+  // 先清空再放：同一句話連續出現兩次，螢幕報讀也會再唸一次
+  el.textContent = '';
+  clearTimeout(toastTextTimer);
+  toastTextTimer = setTimeout(() => { el.textContent = msg; }, 30);
   el.classList.add('is-shown');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-shown'), 2400);
+  // 長的訊息（例如再點一次的結果）多留一下，讀得完
+  toastTimer = setTimeout(() => el.classList.remove('is-shown'), Math.min(6000, Math.max(2400, String(msg).length * 120)));
 }
+
+// 只給螢幕報讀唸的訊息（畫面上看不到），例如「已加入，購物車共 2 份」。
+// 放在一直存在的 #sr-live 裡：整頁重畫時新長出來的 aria-live 不會被唸
+let announceTimer;
+export function announce(msg) {
+  const el = document.getElementById('sr-live');
+  if (!el || !msg) return;
+  clearTimeout(announceTimer);
+  el.textContent = '';
+  announceTimer = setTimeout(() => { el.textContent = msg; }, 60);
+}
+
+// 對話框：打開時焦點移進去、Tab 不會跑到後面的頁面、Esc 關閉，關掉後焦點回到原本按的按鈕
+let modalOpener = null;
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// 在 #modal-root 裡面找（FOCUSABLE 是用逗號分開的好幾個選擇器，不能直接在前面接 "#modal-root "）
+const modalFocusables = () => [...document.getElementById('modal-root').querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
+function modalKeys(ev) {
+  if (!document.getElementById('modal-root').firstElementChild) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); closeModal(); return; }
+  if (ev.key !== 'Tab') return;
+  const list = modalFocusables();
+  if (!list.length) return;
+  const first = list[0];
+  const last = list[list.length - 1];
+  const inside = document.getElementById('modal-root').contains(document.activeElement);
+  if (ev.shiftKey && (document.activeElement === first || !inside)) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && (document.activeElement === last || !inside)) { ev.preventDefault(); first.focus(); }
+}
+document.addEventListener('keydown', modalKeys);
 
 export function openModal(html) {
   settleConfirm(false);
-  document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop">${html}</div>`;
+  const root = document.getElementById('modal-root');
+  if (!root.firstElementChild) modalOpener = document.activeElement;
+  root.innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop">${html}</div>`;
+  // 後面的頁面暫時不能操作，螢幕報讀也不會滑到後面去
+  document.getElementById('app').inert = true;
+  const dialog = root.querySelector('[role=dialog], [role=alertdialog]');
+  const target = modalFocusables()[0] || dialog;
+  if (target === dialog && dialog) dialog.tabIndex = -1;
+  target?.focus({ preventScroll: true });
 }
 export function closeModal() {
   settleConfirm(false);
-  document.getElementById('modal-root').innerHTML = '';
+  const root = document.getElementById('modal-root');
+  const wasOpen = !!root.firstElementChild;
+  root.innerHTML = '';
+  document.getElementById('app').inert = false;
+  const opener = modalOpener;
+  modalOpener = null;
+  if (wasOpen && opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
 // 網頁內的確認框（取代瀏覽器的 confirm()，上架環境會擋掉那個）。回傳 Promise<boolean>
@@ -178,5 +248,5 @@ export function startEvents() {
     const el = ev.target.closest('[data-input]');
     if (el && inputs[el.dataset.input]) inputs[el.dataset.input](el);
   });
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', () => render());
 }
