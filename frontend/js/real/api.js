@@ -270,7 +270,12 @@ async function toOrder(o) {
   // 預約的單：取餐時間減掉最久的備餐時間＝建議店家幾點開始做
   const pickup_time = o.pickup_time ? new Date(o.pickup_time).toISOString() : null;
   const start_by = pickup_time ? new Date(Date.parse(pickup_time) - longest * 60000).toISOString() : null;
-  const history = status === 'pending_payment' || status === 'cancelled' ? [] : [{ status: 'paid', at: o.created_at }];
+  const history = status === 'pending_payment' || status === 'cancelled' ? [] : [
+    { status: 'paid', at: o.created_at },
+    { status: 'accepted', at: o.accepted_at },
+    { status: 'ready', at: o.ready_at },
+    { status: 'picked_up', at: o.picked_up_at },
+  ].filter((h) => h.at);
   const notes = o.items.filter((i) => i.note).map((i) => i.note).join(' / ');
 
   return {
@@ -296,7 +301,7 @@ async function toOrder(o) {
       options_label: i.options_label ? loc(i.options_label) : null, option_ids: i.option_ids, note: i.note,
     })),
     created_at: o.created_at,
-    estimated_ready_at: pickup_time || eta,
+    estimated_ready_at: o.ready_at || pickup_time || eta, // 做好了就用實際時間
     queue_ahead: 0,
     status_history: history,
   };
@@ -451,6 +456,12 @@ const DAY = 86400000;
 const pct = (cur, prev) => (prev ? Math.round(((cur - prev) / prev) * 100) : null);
 const round1 = (n) => Math.round(n * 10) / 10;
 
+// 平均等候（分鐘）：下單到做好。預約的單不算（早上訂、中午取不是在等）；沒有記錄時間的舊單也不算
+function avgWait(orders) {
+  const waits = orders.filter((o) => o.ready_at && !o.pickup_time).map((o) => new Date(o.ready_at) - new Date(o.created_at));
+  return waits.length ? round1(waits.reduce((s, ms) => s + ms, 0) / waits.length / 60000) : null;
+}
+
 function summarize(orders) {
   const done = orders.filter((o) => o.status !== 'cancelled');
   return {
@@ -459,6 +470,7 @@ function summarize(orders) {
     revenue: done.reduce((s, o) => s + o.total, 0),
     cancel_rate: orders.length ? round1(((orders.length - done.length) / orders.length) * 100) : 0,
     placed: orders.length,
+    avg_wait: avgWait(done),
   };
 }
 
@@ -499,9 +511,10 @@ export async function adminReports(range = 'today') {
   return {
     summary: {
       order_count: cur.order_count, revenue: cur.revenue, cancel_rate: cur.cancel_rate,
-      avg_wait_minutes: null, // 後端沒有記每張單做好的時間，算不出來
+      avg_wait_minutes: cur.avg_wait,
       delta_orders: pct(cur.order_count, prev.order_count), delta_revenue: pct(cur.revenue, prev.revenue),
-      delta_wait: null, delta_cancel: prev.placed && cur.placed ? round1(cur.cancel_rate - prev.cancel_rate) : null,
+      delta_wait: cur.avg_wait != null && prev.avg_wait != null ? round1(cur.avg_wait - prev.avg_wait) : null,
+      delta_cancel: prev.placed && cur.placed ? round1(cur.cancel_rate - prev.cancel_rate) : null,
     },
     orders_by_slot,
     top_items: [...top.values()].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 5),

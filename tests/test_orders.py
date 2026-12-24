@@ -404,6 +404,78 @@ def test_status_cannot_skip_or_go_backwards(
     assert set_status(client, staff, 999999, "preparing").status_code == 404
 
 
+def _times(order: dict) -> tuple[str | None, str | None, str | None]:
+    return order["accepted_at"], order["ready_at"], order["picked_up_at"]
+
+
+def test_each_status_change_records_its_time(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    assert _times(order) == (None, None, None)
+
+    before = datetime.now(UTC)
+    accepted = set_status(client, staff, order["id"], "preparing").json()
+    after = datetime.now(UTC)
+    assert before <= datetime.fromisoformat(accepted["accepted_at"]) <= after
+    assert _times(accepted)[1:] == (None, None)
+
+    ready = set_status(client, staff, order["id"], "ready").json()
+    assert ready["ready_at"] is not None
+    assert ready["picked_up_at"] is None
+
+    picked_up = set_status(client, staff, order["id"], "picked up").json()
+    times = [datetime.fromisoformat(t) for t in _times(picked_up) if t]
+    assert len(times) == 3
+    assert times == sorted(times)
+    # later steps leave the earlier times alone
+    assert datetime.fromisoformat(accepted["accepted_at"]) == times[0]
+    assert datetime.fromisoformat(ready["ready_at"]) == times[1]
+
+    # the customer sees the same times, on the order and in the list
+    seen = client.get(f"/api/orders/{order['id']}", headers=customer).json()
+    listed = client.get("/api/orders?mine=true", headers=customer).json()
+    for got in (seen, listed[0]):
+        assert [datetime.fromisoformat(t) for t in _times(got) if t] == times
+
+
+def test_rejected_status_change_records_no_time(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    url = f"/api/orders/{order['id']}"
+
+    assert set_status(client, staff, order["id"], "ready").status_code == 409
+    assert _times(client.get(url, headers=staff).json()) == (None, None, None)
+
+    # pressing "accept" twice keeps the first time
+    set_status(client, staff, order["id"], "preparing")
+    first = client.get(url, headers=staff).json()
+    assert set_status(client, staff, order["id"], "preparing").status_code == 409
+    assert _times(client.get(url, headers=staff).json()) == _times(first)
+
+
+def test_cancelled_order_keeps_the_times_it_has(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    accepted = set_status(client, staff, order["id"], "preparing").json()
+    cancelled = set_status(client, staff, order["id"], "cancelled").json()
+
+    assert cancelled["status"] == "cancelled"
+    assert _times(cancelled) == _times(accepted)
+    assert _times(cancelled)[1:] == (None, None)
+
+
 def test_only_the_vendors_staff_can_change_status(
     client: TestClient,
     customer: dict[str, str],

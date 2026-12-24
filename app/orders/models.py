@@ -55,6 +55,18 @@ class Order(Base):
         DateTime(timezone=True), default=None
     )
 
+    # When the order became preparing / ready / picked up. None: not there yet, or it
+    # happened before these times were recorded.
+    accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    ready_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    picked_up_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+
     # Link between OrderItem.order
     # back_populates: adding an OrderItem to a list also makes the item belong to the order
     # "all, delete-orphan": Items are deleted when an order is deleted. Also, an item no longer belongs to an order when the item is deleted.
