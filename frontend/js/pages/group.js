@@ -56,8 +56,9 @@ export async function groupPage({ code }) {
     return phone(`${C.TopBar({ title: t('group.title'), back: 'orders' })}<main class="main"><p class="empty">${esc(groupError(err))}</p></main>`);
   }
   if (!g.joined) return joinView(g);
-  if (g.status === 'open') poll(idleRefresh, 5000);
-  else if (g.order_status && !['picked_up', 'cancelled'].includes(g.order_status)) poll(idleRefresh, 8000);
+  // 跟訂單頁一樣放慢一點，尖峰時少打幾次 API
+  if (g.status === 'open') poll(idleRefresh, 8000);
+  else if (g.order_status && !['picked_up', 'cancelled'].includes(g.order_status)) poll(idleRefresh, 12000);
   const mine = g.members.find((m) => m.is_me);
   return phone(`${C.TopBar({ title: t('group.title_at', { name: g.restaurant_name }), back: 'orders' })}
     <main class="main group" style="--sc:${C.tint(g.restaurant_id)}">

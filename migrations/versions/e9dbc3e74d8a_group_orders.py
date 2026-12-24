@@ -1,7 +1,7 @@
 """group orders
 
 Revision ID: e9dbc3e74d8a
-Revises: 22f6e69d7b7d
+Revises: 5c8e1f7a3b92
 Create Date: 2026-12-23 15:45:20.209623
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "e9dbc3e74d8a"
-down_revision: str | Sequence[str] | None = "22f6e69d7b7d"
+down_revision: str | Sequence[str] | None = "5c8e1f7a3b92"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

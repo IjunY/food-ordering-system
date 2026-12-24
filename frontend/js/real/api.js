@@ -66,6 +66,26 @@ const getVendors = () => http('GET', '/vendors');
 const getVendor = (id) => http('GET', `/vendors/${encodeURIComponent(id)}`);
 const getItems = (vendorId) => http('GET', vendorId == null ? '/menu-items' : `/menu-items?vendor_id=${encodeURIComponent(vendorId)}`);
 
+// 全部店家的菜單（很大一包）：首頁和訂單畫面定時更新時不用每次重抓，1 分鐘內重複用
+// （估等候時間、首頁搜尋餐點用）。
+// 攤位頁、購物車另外抓那一家的最新菜單，不受影響；下單時後端也會再檢查價格和有沒有供應
+const ALL_ITEMS_MS = 60000;
+let allItems = { at: 0, promise: null };
+function getAllItems() {
+  if (!allItems.promise || Date.now() - allItems.at > ALL_ITEMS_MS) {
+    const promise = getItems();
+    allItems = { at: Date.now(), promise };
+    // 失敗的不留，下次重抓
+    promise.catch(() => { if (allItems.promise === promise) allItems.promise = null; });
+  }
+  return allItems.promise;
+}
+// 店家改了自己的菜單：看板上的「建議幾點開始做」要馬上用新的備餐時間
+function forgetAllItems() {
+  allItems = { at: 0, promise: null };
+  catalog = { at: 0, data: null };
+}
+
 // 等候時間（估計）：供應中品項的備餐時間取中位數，加上前面每張單 2 分鐘
 function estimate(v, items) {
   const preps = items.filter((i) => i.is_available).map((i) => i.prep_minutes).sort((a, b) => a - b);
@@ -120,7 +140,7 @@ function groupByCategory(rows) {
 }
 
 export async function listRestaurants({ sort = 'wait' } = {}) {
-  const [vendors, items] = await Promise.all([getVendors(), getItems()]);
+  const [vendors, items] = await Promise.all([getVendors(), getAllItems()]);
   const list = vendors.map((v) => toRestaurant(v, items.filter((i) => i.vendor_id === v.id)));
   const open = (r) => Number(r.is_open && r.is_accepting_orders);
   // 暫停接單的排到後面
@@ -222,11 +242,11 @@ function getPaymentConfig() {
 }
 const onlineMethod = async () => ((await getPaymentConfig()).provider === 'linepay' ? 'line_pay' : 'mock');
 
-// 訂單畫面要的店家位置與品項備餐時間：30 秒內重複用
+// 訂單畫面要的店家位置與品項備餐時間：30 秒內重複用（菜單更久，見 getAllItems）
 let catalog = { at: 0, data: null };
 async function getCatalog() {
   if (!catalog.data || Date.now() - catalog.at > 30000) {
-    const [vendors, items] = await Promise.all([getVendors(), getItems()]);
+    const [vendors, items] = await Promise.all([getVendors(), getAllItems()]);
     catalog = { at: Date.now(), data: { vendors: new Map(vendors.map((v) => [v.id, v])), prep: new Map(items.map((i) => [i.id, i.prep_minutes])) } };
   }
   return catalog.data;
@@ -250,7 +270,12 @@ async function toOrder(o) {
   // 預約的單：取餐時間減掉最久的備餐時間＝建議店家幾點開始做
   const pickup_time = o.pickup_time ? new Date(o.pickup_time).toISOString() : null;
   const start_by = pickup_time ? new Date(Date.parse(pickup_time) - longest * 60000).toISOString() : null;
-  const history = status === 'pending_payment' || status === 'cancelled' ? [] : [{ status: 'paid', at: o.created_at }];
+  const history = status === 'pending_payment' || status === 'cancelled' ? [] : [
+    { status: 'paid', at: o.created_at },
+    { status: 'accepted', at: o.accepted_at },
+    { status: 'ready', at: o.ready_at },
+    { status: 'picked_up', at: o.picked_up_at },
+  ].filter((h) => h.at);
   const notes = o.items.filter((i) => i.note).map((i) => i.note).join(' / ');
 
   return {
@@ -278,7 +303,7 @@ async function toOrder(o) {
     })),
     group_code: o.group_code ?? null,
     created_at: o.created_at,
-    estimated_ready_at: pickup_time || eta,
+    estimated_ready_at: o.ready_at || pickup_time || eta, // 做好了就用實際時間
     queue_ahead: 0,
     status_history: history,
   };
@@ -340,7 +365,8 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 // 看板只放店家該處理的單：線上付好的、選了到店付款的，以及已接單、可取餐的。
 // 還沒付款（也沒選到店付款）的單不放，免得顧客沒付錢店家就開始做
 export async function adminListOrders() {
-  const list = await http('GET', '/orders?limit=200');
+  // 只抓還沒結束的單，已取餐、已取消的不用每次重抓
+  const list = await http('GET', '/orders?status=confirming&status=preparing&status=ready&limit=200');
   const active = list.filter((o) => (o.status === 'confirming' ? o.payment_status === 'paid' || o.pay_at_pickup : ['preparing', 'ready'].includes(o.status)));
   const orders = await Promise.all(active.map((o) => toOrder(o)));
   // 照「該開始做的時間」排：一般的單看下單時間，預約的單看建議開始做的時間（遠的預約排後面）
@@ -362,10 +388,11 @@ async function myVendorId() {
   return (await http('GET', '/vendors/me')).id;
 }
 
+// 看板每 4 秒問一次：今日單數由後端算好（orders_today），不用抓整天的訂單；
+// 店家自己的畫面不顯示等候時間，所以也不抓菜單
 export async function adminGetRestaurant() {
   const v = await http('GET', '/vendors/me');
-  const [items, today] = await Promise.all([getItems(v.id), vendorOrders(startOfToday())]);
-  return { ...toRestaurant(v, items), today_order_count: today.filter((o) => o.status !== 'cancelled').length };
+  return { ...toRestaurant(v), today_order_count: v.orders_today };
 }
 
 // patch 的欄位：name / location / description / opening_hours 是 {zh, en}；area、is_accepting_orders、
@@ -408,16 +435,20 @@ export async function adminSaveMenuItem(data) {
   const row = data.id
     ? await http('PATCH', `/menu-items/${encodeURIComponent(data.id)}`, body)
     : await http('POST', '/menu-items', { ...body, vendor_id: await myVendorId() });
+  forgetAllItems();
   return toItem(row, null);
 }
 
 // 表格上的「供應中」開關
 export async function adminPatchMenuItem(id, patch) {
-  return toItem(await http('PATCH', `/menu-items/${encodeURIComponent(id)}`, { is_available: patch.is_available }), null);
+  const row = await http('PATCH', `/menu-items/${encodeURIComponent(id)}`, { is_available: patch.is_available });
+  forgetAllItems();
+  return toItem(row, null);
 }
 
 export async function adminDeleteMenuItem(id) {
   await http('DELETE', `/menu-items/${encodeURIComponent(id)}`);
+  forgetAllItems();
   return { ok: true };
 }
 
@@ -427,6 +458,12 @@ const DAY = 86400000;
 const pct = (cur, prev) => (prev ? Math.round(((cur - prev) / prev) * 100) : null);
 const round1 = (n) => Math.round(n * 10) / 10;
 
+// 平均等候（分鐘）：下單到做好。預約的單不算（早上訂、中午取不是在等）；沒有記錄時間的舊單也不算
+function avgWait(orders) {
+  const waits = orders.filter((o) => o.ready_at && !o.pickup_time).map((o) => new Date(o.ready_at) - new Date(o.created_at));
+  return waits.length ? round1(waits.reduce((s, ms) => s + ms, 0) / waits.length / 60000) : null;
+}
+
 function summarize(orders) {
   const done = orders.filter((o) => o.status !== 'cancelled');
   return {
@@ -435,6 +472,7 @@ function summarize(orders) {
     revenue: done.reduce((s, o) => s + o.total, 0),
     cancel_rate: orders.length ? round1(((orders.length - done.length) / orders.length) * 100) : 0,
     placed: orders.length,
+    avg_wait: avgWait(done),
   };
 }
 
@@ -475,9 +513,10 @@ export async function adminReports(range = 'today') {
   return {
     summary: {
       order_count: cur.order_count, revenue: cur.revenue, cancel_rate: cur.cancel_rate,
-      avg_wait_minutes: null, // 後端沒有記每張單做好的時間，算不出來
+      avg_wait_minutes: cur.avg_wait,
       delta_orders: pct(cur.order_count, prev.order_count), delta_revenue: pct(cur.revenue, prev.revenue),
-      delta_wait: null, delta_cancel: prev.placed && cur.placed ? round1(cur.cancel_rate - prev.cancel_rate) : null,
+      delta_wait: cur.avg_wait != null && prev.avg_wait != null ? round1(cur.avg_wait - prev.avg_wait) : null,
+      delta_cancel: prev.placed && cur.placed ? round1(cur.cancel_rate - prev.cancel_rate) : null,
     },
     orders_by_slot,
     top_items: [...top.values()].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 5),

@@ -31,6 +31,7 @@ def settings(tmp_path: Path) -> Settings:
         database_url=SecretStr(TEST_DATABASE_URL),
         jwt_secret=SecretStr("test-only-secret-not-used-anywhere-else-0123456789"),
         app_env="test",
+        redis_url=None,  # no menu cache, except in tests/test_menu_cache.py
         upload_dir=tmp_path / "uploads",  # uploaded test photos go to a temp folder
         _env_file=None,  # pyright: ignore[reportCallIssue]
     )

@@ -1,5 +1,7 @@
 from collections.abc import Sequence
+from datetime import datetime
 
+from pydantic import TypeAdapter
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -9,14 +11,20 @@ from app.menu import repo
 from app.menu.models import MenuItem, Vendor
 from app.menu.schemas import (
     MenuItemCreate,
+    MenuItemRead,
     MenuItemUpdate,
+    OwnVendorRead,
     VendorCreate,
     VendorRead,
     VendorUpdate,
 )
+from app.orders.pickup import TAIWAN
 
 # Columns that may be emptied by sending null (the photos); null is ignored for the rest
 _NULLABLE = {"image_url", "cover_image_url"}
+
+_VENDOR_LIST = TypeAdapter(list[VendorRead])
+_ITEM_LIST = TypeAdapter(list[MenuItemRead])
 
 
 def _apply(row: Vendor | MenuItem, changes: dict[str, object]) -> None:
@@ -53,6 +61,11 @@ def to_read(session: Session, vendors: Sequence[Vendor]) -> list[VendorRead]:
     ]
 
 
+def vendors_json(session: Session) -> bytes:
+    """GET /vendors as finished JSON, the form it is cached in."""
+    return _VENDOR_LIST.dump_json(to_read(session, list_vendors(session)))
+
+
 def get_vendor(session: Session, vendor_id: int) -> Vendor:
     vendor = repo.get_vendor(session, vendor_id)
     if vendor is None:
@@ -64,6 +77,19 @@ def get_own_vendor(session: Session, staff: User) -> Vendor:
     if staff.vendor_id is None:
         raise NotFoundError("This account has not registered a vendor yet")
     return get_vendor(session, staff.vendor_id)
+
+
+def read_own_vendor(session: Session, staff: User) -> OwnVendorRead:
+    """The staff's vendor plus today's order count. The order board asks for this every
+    few seconds, so the count is made here instead of from a day of downloaded orders."""
+    vendor = get_own_vendor(session, staff)
+    start_of_today = datetime.now(TAIWAN).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return OwnVendorRead(
+        **to_read(session, [vendor])[0].model_dump(),
+        orders_today=repo.count_orders_since(session, vendor.id, start_of_today),
+    )
 
 
 def register_vendor(session: Session, staff: User, data: VendorCreate) -> Vendor:
@@ -95,6 +121,14 @@ def list_items(
     session: Session, vendor_id: int | None = None, available_only: bool = False
 ) -> Sequence[MenuItem]:
     return repo.list_items(session, vendor_id=vendor_id, available_only=available_only)
+
+
+def items_json(
+    session: Session, vendor_id: int | None = None, available_only: bool = False
+) -> bytes:
+    """GET /menu-items as finished JSON, the form it is cached in."""
+    items = list_items(session, vendor_id=vendor_id, available_only=available_only)
+    return _ITEM_LIST.dump_json(_ITEM_LIST.validate_python(items, from_attributes=True))
 
 
 def get_item(session: Session, item_id: int) -> MenuItem:

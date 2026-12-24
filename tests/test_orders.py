@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.auth.states import UserRole
 from app.core.errors import BadRequestError
+from app.orders.models import Order
 from app.orders.pickup import check_pickup_time
 
 Headers = Callable[..., dict[str, str]]
@@ -307,6 +308,67 @@ def test_list_can_filter_by_status(
     assert [o["id"] for o in confirming] == [second["id"]]
 
 
+def test_board_asks_only_for_unfinished_orders(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    orders = {
+        status: place(client, customer, (menu["noodles"], 1))["id"]
+        for status in ("confirming", "preparing", "ready", "picked up", "cancelled")
+    }
+    steps = {
+        "preparing": ["preparing"],
+        "ready": ["preparing", "ready"],
+        "picked up": ["preparing", "ready", "picked up"],
+        "cancelled": ["cancelled"],
+    }
+    for name, statuses in steps.items():
+        for status in statuses:
+            moved = set_status(client, staff, orders[name], status)
+            assert moved.status_code == 200, moved.text
+
+    board = client.get(
+        "/api/orders",
+        params={"status": ["confirming", "preparing", "ready"], "limit": 200},
+        headers=staff,
+    ).json()
+    assert [o["id"] for o in board] == [
+        orders["ready"],
+        orders["preparing"],
+        orders["confirming"],
+    ]
+
+
+def test_vendor_sees_how_many_orders_it_got_today(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    waiting = place(client, customer, (menu["noodles"], 1))
+    finished = place(client, customer, (menu["noodles"], 1))
+    cancelled = place(client, customer, (menu["noodles"], 1))
+    yesterday = place(client, customer, (menu["noodles"], 1))
+    place(client, customer, (menu["tea"], 1))  # another vendor's
+    for status in ("preparing", "ready", "picked up"):
+        set_status(client, staff, finished["id"], status)
+    set_status(client, staff, cancelled["id"], "cancelled")
+
+    midnight = datetime.now(TAIWAN).replace(hour=0, minute=0, second=0, microsecond=0)
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        session.get_one(Order, yesterday["id"]).created_at = midnight - timedelta(
+            seconds=1
+        )
+        session.get_one(Order, waiting["id"]).created_at = midnight
+        session.commit()
+
+    # The finished one and the one placed exactly at midnight
+    me = client.get("/api/vendors/me", headers=staff).json()
+    assert me["orders_today"] == 2
+
+
 # ---------- status changes ----------
 def test_staff_moves_an_order_through_to_pick_up(
     client: TestClient,
@@ -340,6 +402,78 @@ def test_status_cannot_skip_or_go_backwards(
     assert set_status(client, staff, order["id"], "confirming").status_code == 409
     assert set_status(client, staff, order["id"], "not-a-status").status_code == 422
     assert set_status(client, staff, 999999, "preparing").status_code == 404
+
+
+def _times(order: dict) -> tuple[str | None, str | None, str | None]:
+    return order["accepted_at"], order["ready_at"], order["picked_up_at"]
+
+
+def test_each_status_change_records_its_time(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    assert _times(order) == (None, None, None)
+
+    before = datetime.now(UTC)
+    accepted = set_status(client, staff, order["id"], "preparing").json()
+    after = datetime.now(UTC)
+    assert before <= datetime.fromisoformat(accepted["accepted_at"]) <= after
+    assert _times(accepted)[1:] == (None, None)
+
+    ready = set_status(client, staff, order["id"], "ready").json()
+    assert ready["ready_at"] is not None
+    assert ready["picked_up_at"] is None
+
+    picked_up = set_status(client, staff, order["id"], "picked up").json()
+    times = [datetime.fromisoformat(t) for t in _times(picked_up) if t]
+    assert len(times) == 3
+    assert times == sorted(times)
+    # later steps leave the earlier times alone
+    assert datetime.fromisoformat(accepted["accepted_at"]) == times[0]
+    assert datetime.fromisoformat(ready["ready_at"]) == times[1]
+
+    # the customer sees the same times, on the order and in the list
+    seen = client.get(f"/api/orders/{order['id']}", headers=customer).json()
+    listed = client.get("/api/orders?mine=true", headers=customer).json()
+    for got in (seen, listed[0]):
+        assert [datetime.fromisoformat(t) for t in _times(got) if t] == times
+
+
+def test_rejected_status_change_records_no_time(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    url = f"/api/orders/{order['id']}"
+
+    assert set_status(client, staff, order["id"], "ready").status_code == 409
+    assert _times(client.get(url, headers=staff).json()) == (None, None, None)
+
+    # pressing "accept" twice keeps the first time
+    set_status(client, staff, order["id"], "preparing")
+    first = client.get(url, headers=staff).json()
+    assert set_status(client, staff, order["id"], "preparing").status_code == 409
+    assert _times(client.get(url, headers=staff).json()) == _times(first)
+
+
+def test_cancelled_order_keeps_the_times_it_has(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    accepted = set_status(client, staff, order["id"], "preparing").json()
+    cancelled = set_status(client, staff, order["id"], "cancelled").json()
+
+    assert cancelled["status"] == "cancelled"
+    assert _times(cancelled) == _times(accepted)
+    assert _times(cancelled)[1:] == (None, None)
 
 
 def test_only_the_vendors_staff_can_change_status(

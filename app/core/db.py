@@ -1,11 +1,13 @@
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy import Engine, MetaData, create_engine
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import DeclarativeBase, Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.errors import ServiceUnavailableError
@@ -85,3 +87,15 @@ def get_db(
     with request.app.state.session_factory() as session:
         # Hands over the session and pause
         yield session
+
+
+async def run_with_db[T](request: Request, work: Callable[[Session], T]) -> T:
+    """Runs work(session) with its own turn and session, for async endpoints that only
+    sometimes need the database (get_db would take a turn on every request)."""
+
+    def run() -> T:
+        with request.app.state.session_factory() as session:
+            return work(session)
+
+    async with asynccontextmanager(get_db_slot)(request):
+        return await run_in_threadpool(run)

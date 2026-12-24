@@ -12,6 +12,7 @@ from app.admin.schemas import (
 from app.auth.dependencies import AdminUser, DbSession
 from app.auth.models import User
 from app.auth.schemas import UserRead
+from app.menu.cache import ClearsMenuCache
 
 # Admins monitor vendors, menus and orders through the normal read endpoints.
 # What they create is vendors and their staff accounts, since sign-up only makes
@@ -33,6 +34,7 @@ def list_staff(session: DbSession, _admin: AdminUser) -> Sequence[User]:
     "/vendors",
     response_model=VendorWithStaffRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[ClearsMenuCache],  # the new vendor has to show up in the list
 )
 def create_vendor(
     data: VendorWithStaffCreate, session: DbSession, _admin: AdminUser

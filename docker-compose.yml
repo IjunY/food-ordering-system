@@ -17,6 +17,13 @@ services:
       timeout: 3s
       retries: 10
 
+  # The menu cache, shared by all copies of the app (app/core/cache.py). Holds nothing
+  # that is not in the database, so it never saves to disk; the app works without it,
+  # only slower. When full it drops the entries that expire soonest.
+  redis:
+    image: redis:8
+    command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+
   # Runs once before the app starts, then exits: brings the database up to date and, on
   # the first start, loads the demo data (scripts/docker-entrypoint.sh, the image's
   # entrypoint). Not in the app containers, where every copy would do it at the same time.
@@ -26,6 +33,7 @@ services:
     environment: &app-environment
       APP_ENV: ${APP_ENV:-dev}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
       PAYMENT_EXPIRE_MINUTES: ${PAYMENT_EXPIRE_MINUTES:-15}
@@ -77,6 +85,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_started
 
   # The load balancer: the address people open
   proxy:

@@ -63,5 +63,10 @@ class OrderRead(BaseModel):
     ]
     pay_at_pickup: bool  # the customer will pay at the counter
     pickup_time: datetime | None  # booked pickup time; None = as soon as possible
+    # When the order became preparing / ready / picked up; None = not there yet, or
+    # not recorded (older orders)
+    accepted_at: datetime | None
+    ready_at: datetime | None
+    picked_up_at: datetime | None
     # The group order this came from (app/groups), so its members can find it
     group_code: str | None = None

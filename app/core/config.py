@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "test", "loadtest", "prod"] = "dev"
     database_url: SecretStr  # Comes from explicit settings in test environment or .env during real deployment
 
+    # Where the menu is cached (app/core/cache.py). Without it the app works the same,
+    # but reads the menu from the database every time.
+    redis_url: SecretStr | None = None
+
     # Signs the login tokens (HS256). No default on purpose: a guessable secret lets anyone forge a login.
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_expire_minutes: int = 60 * 24
