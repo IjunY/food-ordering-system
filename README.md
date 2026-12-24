@@ -3,7 +3,7 @@
 
 ## Running
 
-With Docker (three copies of the app, nginx in front and Postgres), one command:
+With Docker (three copies of the app, nginx in front, Postgres and Redis), one command:
 
 ```bash
 docker compose up --build
@@ -31,6 +31,7 @@ the settings with placeholder values.
 
 ```
 browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
+                                                        -> redis (menu cache)
                                                         -> uploads (shared volume)
 ```
 
@@ -39,6 +40,10 @@ browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
   `APP_COPIES=5 docker compose up -d --no-recreate`. nginx notices within seconds.
 - The copies share no memory. Anything they must agree on belongs in Postgres or in
   the `uploads` volume, not in a Python variable.
+- The vendor list and the menu are cached in Redis (`app/menu/cache.py`). Endpoints
+  that change them clear the cache; put new ones on `edit_router` in
+  `app/menu/router.py`. After changing the menu directly in the database, wait a
+  minute for it to show. If Redis is down, the app reads from the database instead.
 - The shared volume works because all copies run on one machine. Copies on several
   machines would need shared photo storage (e.g. S3) instead.
 - `docker compose logs app` shows every copy, with its number in front of each line.

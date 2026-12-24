@@ -10,6 +10,7 @@ from starlette.types import Scope
 
 from app.admin.router import router as admin_router
 from app.auth.router import router as auth_router
+from app.core.cache import Cache, get_redis
 from app.core.config import Settings, get_settings
 from app.core.db import DB_CONNECTIONS, get_engine
 from app.core.errors import AppError
@@ -49,6 +50,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # Turns to use the database, one per connection (app.core.db.get_db_slot)
     app.state.db_slots = asyncio.Semaphore(DB_CONNECTIONS)
+    # Shared by all copies of the app (app/menu/cache.py)
+    app.state.menu_cache = Cache(get_redis(settings), "menu")
 
     # Errors raised by the service layer -> {"detail": "..."} with the matching status code
     @app.exception_handler(AppError)
