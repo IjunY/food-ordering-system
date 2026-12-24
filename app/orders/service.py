@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -193,6 +194,13 @@ def _change_status(
     if new_status is OrderStatus.CANCELLED:
         refunds.refund_order(session, provider, order.id)
     order.status = new_status
+    now = datetime.now(UTC)
+    if new_status is OrderStatus.PREPARING:
+        order.accepted_at = now
+    elif new_status is OrderStatus.READY:
+        order.ready_at = now
+    elif new_status is OrderStatus.PICKED_UP:
+        order.picked_up_at = now
     session.commit()
     return order
 
@@ -297,6 +305,9 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
                 payment_status=payment_status.get(order.id, "unpaid"),
                 pay_at_pickup=order.pay_at_pickup,
                 pickup_time=order.pickup_time,
+                accepted_at=order.accepted_at,
+                ready_at=order.ready_at,
+                picked_up_at=order.picked_up_at,
             )
         )
     return result
