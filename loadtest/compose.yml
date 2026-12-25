@@ -1,0 +1,25 @@
+# Load-test settings on top of docker-compose.yml. loadtest/night.sh uses it like this:
+#
+#   docker compose --env-file loadtest/settings.env \
+#     -f docker-compose.yml -f loadtest/compose.yml up --build -d
+#
+# - Its own project name and ports, so it has its own containers and database and can
+#   run next to the normal app without touching it.
+# - Postgres loads pg_stat_statements, so loadtest/dbstats.py can list the queries that
+#   took the most time.
+# - No access log: one line per request costs real CPU at hundreds of requests per
+#   second, and would be measured as if it were the app.
+name: meal-loadtest
+
+services:
+  db:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    ports: !override
+      - "127.0.0.1:5434:5432"
+
+  app:
+    command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
+  proxy:
+    ports: !override
+      - "127.0.0.1:8100:80"

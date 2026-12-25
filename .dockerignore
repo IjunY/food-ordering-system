@@ -7,3 +7,4 @@ monitoring
 .ruff_cache
 load/results
 uploads
+loadtest
