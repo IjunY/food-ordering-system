@@ -289,6 +289,7 @@ a.say:hover::before, a.say:hover::after { background: var(--room); }
 .ways { margin: 22px var(--gut); }
 .ways legend { padding: 0 0 14px; font-size: 24px; }
 .ways .opt + .opt { margin-top: 14px; }
+.ways + .hint { margin: -10px var(--gut) 22px; color: var(--ink); }
 .ways .opt { margin-inline: 3px; }
 .ways .opt > span { min-height: 50px; }
 .ways .opt > span::before, .who .opt > span::before { content: ""; width: 12px; height: 12px; margin-inline-end: 12px; flex: none; box-shadow: 0 0 0 3px var(--ink); }
