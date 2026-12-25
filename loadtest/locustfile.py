@@ -1,51 +1,45 @@
 """Lunch-rush load test: the requests the real frontend makes, at the rate it makes them.
 
-Every interval and request here copies frontend/js (pages/customer.js,
-pages/admin.js, real/api.js), because at this scale most of the load is the
-screens checking for updates, not people ordering. If the frontend's polling
-changes, change it here too, or the test measures an app nobody runs.
+Every request and interval here copies frontend/js (pages/customer.js, pages/admin.js,
+real/api.js, router.js) as of 2026-12-25, because at this scale most of the load is
+screens checking for updates, not people ordering. If the frontend changes what it asks
+for or how often, change it here too, or the test measures an app nobody runs.
 
 Two kinds of simulated users:
 
 Student (everyone except the staff below), one lunch at a time:
-  1. Home page: GET /vendors, GET /menu-items, GET /orders?mine=true&limit=100
-  2. A stall's page: GET /vendors/{id}, GET /menu-items?vendor_id=...
-  3. Picks food for 5-20 s, POST /orders, then POST /orders/{id}/pay-at-pickup
-     (online payment is not simulated: never load-test LINE Pay's sandbox)
-  4. Waits for the food. Most of the time on the order page, which asks again
-     3 s after each answer (GET /orders/{id}, plus the catalog every 30 s); some
-     of the time on the home page, 5 s after each answer (step 1 again).
-  5. Picks up, closes the app for 30-90 s, and orders again.
+  1. Opens the app: the home page
+  2. A stall's page, 5-20 s of choosing, the cart, POST /orders, the payment page, "pay
+     at pickup" (online payment is not simulated: never load-test LINE Pay's sandbox)
+  3. Waits for the food, most of the time on the order page (checks every 6 s), some of
+     the time on the home page (every 10 s)
+  4. Picks up, closes the app for 30-90 s, and orders again
 
-Like the frontend, a screen asks again only after its last answer came back,
-and stops asking when a request fails until the person reloads (see
-Api.pause).
+VendorStaff (one per stall, always there): the order board, every 4 s, and again right
+after each button they press. They move orders along like a kitchen: accept at once,
+ready after LT_PREP_SECONDS, picked up LT_PICKUP_SECONDS later.
 
-VendorStaff (one per stall, fixed): the order board, 4 s after each refresh:
-  GET /vendors/me, GET /menu-items?vendor_id=..., every page of today's orders
-  (GET /orders?limit=200&offset=..., for the "orders today" count), and
-  GET /orders?limit=200 for the board itself. It moves orders along like a
-  kitchen: accepts at once, ready after LT_PREP_SECONDS, picked up
-  LT_PICKUP_SECONDS later.
+Like the frontend, a screen asks again only after its last answer came back, and stops
+asking when a request fails until the person reloads (see Api.pause).
 
-Besides the HTTP requests, flows.txt (in the results folder) has what a student
-sees, apart from Locust's own stats so it does not skew their averages:
-  - order placed -> ready seen: how long from ordering until the screen shows
-    "ready". About LT_PREP_SECONDS when the system keeps up; more when the board
-    or the polling falls behind.
+Besides the HTTP requests, flows.txt (in the results folder) has what a student sees,
+apart from Locust's own stats so it does not skew their averages:
+  - order placed -> ready seen: how long from ordering until the screen shows "ready".
+    About LT_PREP_SECONDS when the system keeps up; more when the board or the polling
+    falls behind.
   - gave up waiting: orders not ready after LT_GIVE_UP_SECONDS.
 
 Settings (environment variables): LT_PREP_SECONDS (180), LT_PICKUP_SECONDS (60),
-LT_GIVE_UP_SECONDS (900), LT_HOME_SHARE (0.3: share of waiting time on the home
-page). Needs loadtest/.tokens.json from `python -m loadtest.seed`.
+LT_GIVE_UP_SECONDS (900), LT_HOME_SHARE (0.3: share of waiting time on the home page).
+Needs loadtest/.tokens.json from `python -m loadtest.seed`.
 """
 
 import itertools
 import json
 import os
 import random
+import secrets
 import time
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -64,12 +58,12 @@ PICKUP_SECONDS = float(os.getenv("LT_PICKUP_SECONDS", "60"))
 GIVE_UP_SECONDS = float(os.getenv("LT_GIVE_UP_SECONDS", "900"))
 HOME_SHARE = float(os.getenv("LT_HOME_SHARE", "0.3"))
 
-# The frontend's polling intervals (seconds)
-ORDER_PAGE_POLL = 3  # pages/customer.js orderStatusPage
-HOME_PAGE_POLL = 5  # pages/customer.js homePage, with an active order
+# The frontend's intervals (seconds)
+ORDER_PAGE_POLL = 6  # pages/customer.js orderStatusPage
+HOME_PAGE_POLL = 10  # pages/customer.js homePage, with an active order
 BOARD_POLL = 4  # pages/admin.js adminBoard
+ALL_ITEMS_TTL = 60  # real/api.js getAllItems
 CATALOG_TTL = 30  # real/api.js getCatalog
-TAIWAN = timezone(timedelta(hours=8))
 DONE = {"picked up", "cancelled"}
 
 _student_numbers = itertools.count()
@@ -82,9 +76,9 @@ READY_SECONDS: list[float] = []
 GAVE_UP = 0
 
 
-def flow(name: str, started: float, error: str | None = None) -> None:
+def flow(started: float, gave_up: bool = False) -> None:
     global GAVE_UP
-    if error:
+    if gave_up:
         GAVE_UP += 1
     else:
         READY_SECONDS.append(time.monotonic() - started)
@@ -111,9 +105,17 @@ def write_flows(environment: Any, **_kwargs: Any) -> None:
 
 
 class Api(FastHttpUser):
+    """One open browser tab: requests, and what real/api.js remembers between them."""
+
     abstract = True
     token = ""
     failed = False  # a request on the current screen failed (see pause)
+
+    def open_app(self) -> None:
+        """A fresh page load: nothing remembered yet."""
+        self.items: list[dict[str, Any]] = []
+        self.items_at = self.catalog_at = float("-inf")
+        self.payment_config_known = False
 
     def pause(self, every: float) -> None:
         """Waits before the screen checks again, the way the frontend does.
@@ -132,13 +134,18 @@ class Api(FastHttpUser):
             gevent.sleep(every)
 
     def call(
-        self, method: str, path: str, name: str | None = None, body: Any = None
+        self,
+        method: str,
+        path: str,
+        name: str | None = None,
+        body: Any = None,
+        headers: dict[str, str] | None = None,
     ) -> Any:
         """One request; returns the JSON body, or None when it failed (counted as a failure)."""
         with self.client.request(
             method,
             "/api" + path,
-            headers={"Authorization": f"Bearer {self.token}"},
+            headers={"Authorization": f"Bearer {self.token}", **(headers or {})},
             json=body,
             name=name or path,
             catch_response=True,
@@ -156,6 +163,35 @@ class Api(FastHttpUser):
                 self.failed = True
                 return None
 
+    def all_items(self) -> list[dict[str, Any]]:
+        """getAllItems: the whole menu, asked for again after a minute."""
+        if time.monotonic() - self.items_at > ALL_ITEMS_TTL:
+            items = self.call("GET", "/menu-items")
+            if items is None:
+                return []
+            self.items, self.items_at = items, time.monotonic()
+        return self.items
+
+    def show_orders(self) -> None:
+        """toOrder: what turning an order into a ticket needs besides the order."""
+        if time.monotonic() - self.catalog_at > CATALOG_TTL:
+            self.call("GET", "/vendors")
+            self.all_items()
+            self.catalog_at = time.monotonic()
+        if not self.payment_config_known:
+            self.call("GET", "/payments/config")
+            self.payment_config_known = True
+
+    def vendor(self, vendor_id: int) -> None:
+        self.call("GET", f"/vendors/{vendor_id}", name="/vendors/[id]")
+
+    def menu(self, vendor_id: int) -> None:
+        self.call(
+            "GET",
+            f"/menu-items?vendor_id={vendor_id}",
+            name="/menu-items?vendor_id=[id]",
+        )
+
 
 class Student(Api):
     wait_time = between(30, 90)  # app closed between one lunch and the next
@@ -163,52 +199,70 @@ class Student(Api):
     def on_start(self) -> None:
         students = TOKENS["students"]
         self.token = students[next(_student_numbers) % len(students)]
-        self.catalog_at = 0.0
-        self.call("GET", "/payments/config")  # real/api.js asks once per page load
 
-    def catalog(self, force: bool = False) -> list[dict[str, Any]] | None:
-        """real/api.js getCatalog: vendors + every menu item, reused for 30 s."""
-        if not force and time.monotonic() - self.catalog_at < CATALOG_TTL:
-            return None
+    def home_page(self) -> list[dict[str, Any]]:
+        """homePage. Returns my orders."""
         self.call("GET", "/vendors")
-        items = self.call("GET", "/menu-items")
-        self.catalog_at = time.monotonic()
-        return items
+        self.all_items()
+        mine = self.call("GET", "/orders?mine=true&limit=100") or []
+        if mine:
+            self.show_orders()
+        return mine
 
-    def home_page(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Returns (every menu item, my orders)."""
-        self.call("GET", "/vendors", name="/vendors (home)")
-        items = self.call("GET", "/menu-items", name="/menu-items (home)") or []
-        mine = self.call(
-            "GET", "/orders?mine=true&limit=100", name="/orders?mine=true (home)"
-        )
-        return items, mine or []
-
-    def stall_page(self, vendor_id: int) -> None:
-        self.call("GET", f"/vendors/{vendor_id}", name="/vendors/[id]")
-        self.call(
-            "GET",
-            f"/menu-items?vendor_id={vendor_id}",
-            name="/menu-items?vendor_id=[id]",
-        )
-        # getWaitEstimate, called once when the page opens
-        self.call("GET", f"/vendors/{vendor_id}", name="/vendors/[id]")
-        self.call(
-            "GET",
-            f"/menu-items?vendor_id={vendor_id}",
-            name="/menu-items?vendor_id=[id]",
-        )
+    def order_page(self, order_id: int) -> str | None:
+        """orderStatusPage, and the parts of other pages that read one order."""
+        order = self.call("GET", f"/orders/{order_id}", name="/orders/[id]")
+        if order is None:
+            return None
+        self.show_orders()
+        return order["status"]
 
     @task
     def lunch(self) -> None:
-        items = [i for i in self.home_page()[0] if i.get("is_available")]
-        if not items:
+        self.failed = False
+        self.open_app()
+        self.home_page()
+        available = [i for i in self.items if i["is_available"]]
+        if not available:
             return
-        vendor_id = random.choice(items)["vendor_id"]
-        self.stall_page(vendor_id)
+        vendor_id = random.choice(available)["vendor_id"]
+
+        # restaurantPage: getRestaurant, getMenu, getWaitEstimate
+        self.vendor(vendor_id)
+        self.menu(vendor_id)
+        self.menu(vendor_id)
+        self.vendor(vendor_id)
+        self.menu(vendor_id)
         gevent.sleep(random.uniform(5, 20))  # choosing
 
-        stall_items = [i for i in items if i["vendor_id"] == vendor_id]
+        # cartPage: getRestaurant, getWaitEstimate
+        self.vendor(vendor_id)
+        self.menu(vendor_id)
+        self.vendor(vendor_id)
+        self.menu(vendor_id)
+        gevent.sleep(random.uniform(1, 3))
+        order = self.place_order([i for i in available if i["vendor_id"] == vendor_id])
+        if order is None:
+            return
+        started = time.monotonic()
+        order_id = order["id"]
+        self.show_orders()
+
+        # payPage, "pay at pickup", paidPage
+        self.order_page(order_id)
+        self.vendor(vendor_id)
+        self.menu(vendor_id)
+        gevent.sleep(random.uniform(1, 3))
+        self.call(
+            "POST",
+            f"/orders/{order_id}/pay-at-pickup",
+            name="/orders/[id]/pay-at-pickup",
+        )
+        self.order_page(order_id)
+
+        self.wait_for(order_id, started)
+
+    def place_order(self, menu: list[dict[str, Any]]) -> dict[str, Any] | None:
         lines = [
             {
                 "item_id": item["id"],
@@ -219,21 +273,16 @@ class Student(Api):
                     if group.get("required")
                 ],
             }
-            for item in random.sample(
-                stall_items, k=min(len(stall_items), random.randint(1, 2))
-            )
+            for item in random.sample(menu, k=min(len(menu), random.randint(1, 2)))
         ]
-        order = self.call("POST", "/orders", body={"items": lines})
-        if order is None:
-            return
-        started = time.monotonic()
-        order_id = order["id"]
-        self.call(
+        # Versions of the app from before Idempotency-Key ignore it
+        order: dict[str, Any] | None = self.call(
             "POST",
-            f"/orders/{order_id}/pay-at-pickup",
-            name="/orders/[id]/pay-at-pickup",
+            "/orders",
+            body={"items": lines},
+            headers={"Idempotency-Key": secrets.token_hex(16)},
         )
-        self.wait_for(order_id, started)
+        return order
 
     def wait_for(self, order_id: int, started: float) -> None:
         ready_seen = False
@@ -241,28 +290,22 @@ class Student(Api):
             # Switch screens now and then; stay 20-60 s on each
             on_home = random.random() < HOME_SHARE
             screen_until = time.monotonic() + random.uniform(20, 60)
-            if not on_home:
-                self.catalog(force=True)
             while time.monotonic() < screen_until:
                 self.failed = False
                 if on_home:
-                    mine = self.home_page()[1]
                     status = next(
-                        (o["status"] for o in mine if o["id"] == order_id), None
+                        (o["status"] for o in self.home_page() if o["id"] == order_id),
+                        None,
                     )
                 else:
-                    order = self.call("GET", f"/orders/{order_id}", name="/orders/[id]")
-                    self.catalog()
-                    status = order["status"] if order else None
+                    status = self.order_page(order_id)
                 if status == "ready" and not ready_seen:
                     ready_seen = True
-                    flow("order placed -> ready seen", started)
+                    flow(started)
                 if status in DONE:
                     return
                 self.pause(HOME_PAGE_POLL if on_home else ORDER_PAGE_POLL)
-        flow(
-            "gave up waiting", started, error=f"not ready after {GIVE_UP_SECONDS:.0f} s"
-        )
+        flow(started, gave_up=True)
 
 
 class VendorStaff(Api):
@@ -273,61 +316,58 @@ class VendorStaff(Api):
         self.vendor_id = int(next(_staff_vendors))
         self.token = TOKENS["staff"][str(self.vendor_id)]
         self.seen: dict[tuple[int, str], float] = {}  # (order id, status) -> first seen
-        self.catalog_at = 0.0
+        self.open_app()
 
     @task
     def board(self) -> None:
         self.failed = False
-        # adminGetRestaurant
-        self.call("GET", "/vendors/me")
-        self.call(
-            "GET",
-            f"/menu-items?vendor_id={self.vendor_id}",
-            name="/menu-items?vendor_id=[id]",
-        )
-        today = datetime.now(TAIWAN).replace(hour=0, minute=0, second=0, microsecond=0)
-        for offset in range(0, 2000, 200):  # vendorOrders(startOfToday())
-            page = self.call(
-                "GET",
-                f"/orders?limit=200&offset={offset}",
-                name="/orders?limit=200&offset=[n] (today count)",
+        orders = self.board_page()
+        while change := self.next_change(orders):
+            order_id, status = change
+            done = self.call(
+                "PATCH",
+                f"/orders/{order_id}/status",
+                name="/orders/[id]/status",
+                body={"status": status},
             )
-            if (
-                not page
-                or len(page) < 200
-                or datetime.fromisoformat(page[-1]["created_at"]) < today
-            ):
+            if done is None:
                 break
-        # adminListOrders
-        orders = (
-            self.call("GET", "/orders?limit=200", name="/orders?limit=200 (board)")
-            or []
-        )
-        if time.monotonic() - self.catalog_at > CATALOG_TTL:
-            self.call("GET", "/vendors")
-            self.call("GET", "/menu-items")
-            self.catalog_at = time.monotonic()
-        self.advance(orders)
+            orders = self.board_page()  # changeStatus shows the board again at once
         self.pause(BOARD_POLL)
 
-    def advance(self, orders: list[dict[str, Any]]) -> None:
+    def board_page(self) -> list[dict[str, Any]]:
+        """adminBoard. Returns the orders on it."""
+        self.call("GET", "/vendors/me")
+        orders = (
+            self.call(
+                "GET",
+                "/orders?status=confirming&status=preparing&status=ready&limit=200",
+                name="/orders?status=... (board)",
+            )
+            or []
+        )
+        if orders:
+            self.show_orders()
+        # The bar at the top of every staff page (layout -> getMe)
+        self.call("GET", "/auth/me")
+        self.vendor(self.vendor_id)
+        return orders
+
+    def next_change(self, orders: list[dict[str, Any]]) -> tuple[int, str] | None:
+        """The next button to press: (order id, its new status)."""
         now = time.monotonic()
+        change = None
         for order in orders:
             status = order["status"]
             since = self.seen.setdefault((order["id"], status), now)
+            if change is not None:
+                continue
             if status == "confirming" and (
                 order["pay_at_pickup"] or order["payment_status"] == "paid"
             ):
-                to = "preparing"
+                change = (order["id"], "preparing")
             elif status == "preparing" and now - since >= PREP_SECONDS:
-                to = "ready"
+                change = (order["id"], "ready")
             elif status == "ready" and now - since >= PICKUP_SECONDS:
-                to = "picked up"
-            else:
-                continue
-            self.call(
-                "PATCH",
-                f"/orders/{order['id']}/status",
-                name="/orders/[id]/status",
-                body={"status": to},
-            )
+                change = (order["id"], "picked up")
+        return change

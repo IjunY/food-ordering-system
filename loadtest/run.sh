@@ -1,5 +1,6 @@
 #!/bin/sh
 # Runs one load test and keeps everything needed to compare it with another run.
+# (loadtest/night.sh sets everything up and calls this for a whole series.)
 #
 #   sh loadtest/run.sh <label> [users] [duration] [spawn rate per second]
 #   sh loadtest/run.sh before 500 10m
@@ -7,8 +8,9 @@
 # The app must already be running (LT_HOST, default http://localhost:8000), with
 # the data from `uv run python -m loadtest.seed`. Results go to
 # loadtest/results/<time>-<label>/: report.html (open it in a browser),
-# locust_stats.csv (what loadtest/compare.py reads), db.txt (slowest queries and
-# full-table scans) and run.txt (settings and the commit tested).
+# locust_stats.csv (what compare.py and summary.py read), db.txt (slowest queries and
+# full-table scans), cpu.txt (per container, when LT_PROJECT names the Compose project)
+# and run.txt (settings and the commit tested).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -33,6 +35,15 @@ if ! curl -fsS -m 5 "$host/api/health" > /dev/null; then
 fi
 
 uv run python -m loadtest.dbstats reset
+if [ -n "${LT_PROJECT:-}" ]; then
+    while :; do
+        echo "---"
+        docker ps -q --filter "label=com.docker.compose.project=$LT_PROJECT" \
+            | xargs docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}'
+        sleep 10
+    done > "$out/cpu.txt" 2> /dev/null &
+    trap "kill $!" EXIT
+fi
 LT_OUT="$out" uv run --group loadtest locust -f loadtest/locustfile.py --headless \
     -u "$users" -r "$rate" -t "$duration" --host "$host" \
     --csv "$out/locust" --html "$out/report.html" --only-summary \

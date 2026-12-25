@@ -1,8 +1,13 @@
 """Fills the database for a load test and writes the login tokens Locust uses.
 
-    uv run python -m loadtest.seed --students 20000 --history-orders 300000
+    uv run python -m loadtest.seed --students 20000 --history-orders 300000 --stalls 24
+
+loadtest/night.sh runs this by itself.
 
 What it adds (on top of scripts/seed_demo.py's vendors and menus):
+- More stalls, as copies of the demo ones, until there are N. The order board shows at
+  most 200 unfinished orders; with only the 6 demo stalls, 3,000 students would leave
+  each one with more than that, and the test would measure that instead of the speed.
 - N student accounts (lt000001, lt000002, ...). They all share one password
   hash, computed once, so seeding 20,000 accounts takes seconds, not minutes.
 - One staff account per vendor (lt-staff-<vendor id>), so every stall's order
@@ -22,33 +27,57 @@ import argparse
 import json
 from pathlib import Path
 
-from sqlalchemy import text
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.auth.security import create_access_token, hash_password
 from app.core.config import get_settings
 from app.core.db import get_engine
+from app.menu.models import MenuItem, Vendor
 
 TOKENS_FILE = Path(__file__).resolve().parent / ".tokens.json"
 PASSWORD = "loadtest-pass-1"
+STALL_MARK = " (load test) "  # in the English name of the copied stalls
 
 
 def reset(session: Session) -> None:
     lt_users = "SELECT id FROM users WHERE student_id LIKE 'lt%'"
     lt_orders = f"SELECT id FROM orders WHERE user_id IN ({lt_users})"
-    # Deleting an order makes Postgres look for order_items still pointing at it.
-    # Without an index on order_items.order_id that is a full scan per deleted
-    # order (hours for 300,000 orders), so add one for the delete only and drop it
-    # again: the schema being measured must stay as it was.
-    session.execute(
-        text("CREATE INDEX lt_reset_order_items_order_id ON order_items (order_id)")
-    )
     session.execute(text(f"DELETE FROM payments WHERE order_id IN ({lt_orders})"))
     session.execute(text(f"DELETE FROM order_items WHERE order_id IN ({lt_orders})"))
     session.execute(text(f"DELETE FROM orders WHERE user_id IN ({lt_users})"))
     session.execute(text("DELETE FROM users WHERE student_id LIKE 'lt%'"))
-    session.execute(text("DROP INDEX lt_reset_order_items_order_id"))
+    lt_vendors = f"SELECT id FROM vendors WHERE name_en LIKE '%{STALL_MARK}%'"
+    session.execute(text(f"DELETE FROM menu_items WHERE vendor_id IN ({lt_vendors})"))
+    session.execute(text(f"DELETE FROM vendors WHERE id IN ({lt_vendors})"))
     session.commit()
+
+
+def add_stalls(session: Session, wanted: int) -> None:
+    """Copies the demo stalls, menus included, until there are `wanted`."""
+    originals = session.scalars(select(Vendor).order_by(Vendor.id)).all()
+    menus = {
+        vendor.id: session.scalars(
+            select(MenuItem).where(MenuItem.vendor_id == vendor.id)
+        ).all()
+        for vendor in originals
+    }
+    for n in range(len(originals), wanted):
+        original = originals[n % len(originals)]
+        vendor = _copy(original, name_en=f"{original.name_en}{STALL_MARK}{n + 1}")
+        session.add(vendor)
+        session.flush()
+        session.add_all(_copy(item, vendor_id=vendor.id) for item in menus[original.id])
+    session.flush()
+
+
+def _copy[T: (Vendor, MenuItem)](row: T, **changes: object) -> T:
+    values = {
+        column.key: getattr(row, column.key)
+        for column in inspect(type(row)).column_attrs
+        if column.key != "id"
+    }
+    return type(row)(**{**values, **changes})
 
 
 def add_students(session: Session, count: int, password_hash: str) -> None:
@@ -155,6 +184,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--students", type=int, default=20_000)
     parser.add_argument("--history-orders", type=int, default=300_000)
+    parser.add_argument("--stalls", type=int, default=24)
     parser.add_argument(
         "--reset", action="store_true", help="delete earlier load-test data first"
     )
@@ -189,6 +219,7 @@ def main() -> None:
                 raise SystemExit(
                     "Load-test data is already there. Use --reset to start over."
                 )
+            add_stalls(session, args.stalls)
             # Every stall takes orders, so the load spreads like a real lunch hour
             session.execute(text("UPDATE vendors SET is_accepting_orders = true"))
             password_hash = hash_password(PASSWORD)
