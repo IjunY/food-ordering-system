@@ -1,4 +1,5 @@
-# 金流商的介面，以及兩個金流商：假的（MockProvider）和 LINE Pay（LinePayProvider，先接 sandbox）。
+# 金流商的介面，以及假的金流商（MockProvider）和 LINE Pay（LinePayProvider，先接 sandbox）。
+# 綠界（信用卡、Apple Pay）在 ecpay.py。
 # 用哪一個由 .env 的 PAYMENT_PROVIDER 決定（config.py）。
 
 import base64
@@ -31,21 +32,19 @@ class PaymentProviderError(Exception):
 
 
 class PaymentProvider(Protocol):
-    # Protocol 是「規格說明」：只要一個 class 有這三個方法，就能被當成 PaymentProvider 使用。
+    # Protocol 是「規格說明」：只要一個 class 有這兩個方法，就能被當成 PaymentProvider 使用。
     # 這裡的 ... 代表「只定義名稱和參數，不寫內容」
 
     def create_checkout(self, trade_no: str, amount: int) -> Checkout:
         """向金流商建立一筆交易，回傳付款頁網址（和金流商的交易編號）。失敗時丟 PaymentProviderError。"""
         ...
 
-    def verify_callback(self, body: bytes, signature: str) -> bool:
-        """檢查一則通知的簽章是否正確。"""
-        ...
-
-    def refund(self, provider_ref: str | None, amount: int) -> str | None:
+    def refund(
+        self, trade_no: str, provider_ref: str | None, amount: int
+    ) -> str | None:
         """把一筆已付款的錢全部退回去，回傳金流商的退款編號（沒有就 None）。
 
-        provider_ref 是付款時金流商給的交易編號。退不了時丟 PaymentProviderError。
+        trade_no 是我們的交易編號，provider_ref 是金流商給的。退不了時丟 PaymentProviderError。
         """
         ...
 
@@ -77,7 +76,9 @@ class MockProvider:
         # 兩邊都轉成 bytes 再比：簽章裡如果被塞了奇怪的字元，會回傳 False 而不是讓程式出錯
         return hmac.compare_digest(expected.encode(), signature.encode())
 
-    def refund(self, provider_ref: str | None, amount: int) -> str | None:
+    def refund(
+        self, trade_no: str, provider_ref: str | None, amount: int
+    ) -> str | None:
         # 假付款頁沒有真的收錢，所以也沒有錢要退
         return None
 
@@ -200,7 +201,9 @@ class LinePayProvider:
             return False
         return True
 
-    def refund(self, provider_ref: str | None, amount: int) -> str | None:
+    def refund(
+        self, trade_no: str, provider_ref: str | None, amount: int
+    ) -> str | None:
         """全額退款（Refund API）。LINE Pay 說「已經退過了」（1165）也算成功：
         上次退款成功、但我們的資料庫沒存到時，再按一次取消就能補上。"""
         if provider_ref is None:
@@ -217,7 +220,3 @@ class LinePayProvider:
         # 退款已經成功了：就算回應裡少了退款編號，也不要因此出錯
         ref = result.get("info", {}).get("refundTransactionId")
         return None if ref is None else str(ref)
-
-    def verify_callback(self, body: bytes, signature: str) -> bool:
-        # LINE Pay 不送伺服器對伺服器的通知（結果靠 confirm 問），所以這個網址一律拒絕
-        return False
