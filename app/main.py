@@ -1,9 +1,11 @@
 import asyncio
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import Response
 from starlette.types import Scope
@@ -23,6 +25,8 @@ from app.orders.router import router as orders_router
 from app.payments.router import router as payments_router
 from app.pet.router import router as pet_router
 from app.uploads.router import router as uploads_router
+
+logger = logging.getLogger(__name__)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -70,6 +74,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers["Retry-After"] = str(exc.retry_after)
         return JSONResponse(
             status_code=exc.status_code, content={"detail": exc.detail}, headers=headers
+        )
+
+    # No database accepts changes, or the connection broke: normal for about half a minute
+    # when the primary is gone and a standby takes over (README.md). The frontend then says
+    # that the server is busy and tries again.
+    @app.exception_handler(OperationalError)
+    def handle_database_down(request: Request, exc: OperationalError) -> JSONResponse:
+        logger.error("Database problem on %s: %s", request.url.path, exc.orig)
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "The server is busy. Please try again."},
         )
 
     app.add_middleware(MetricsMiddleware)

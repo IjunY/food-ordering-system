@@ -3,7 +3,8 @@
 
 ## Running
 
-With Docker (three copies of the app, nginx in front, Postgres and Redis), one command:
+With Docker (six copies of the app, nginx in front, three copies of the database, and
+Redis), one command:
 
 ```bash
 docker compose up --build
@@ -30,14 +31,14 @@ the settings with placeholder values.
 ### Several copies of the app
 
 ```
-browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
-                                                        -> redis (menu cache)
-                                                        -> uploads (shared volume)
+browser -> proxy (nginx, port 8000) -> app copy 1 to 6 -> db, db2, db3 (Postgres)
+                                                       -> redis (menu cache)
+                                                       -> uploads (shared volume)
 ```
 
-- `APP_COPIES` in `.env` sets how many copies run (default 3, at most 6: each can
-  open 15 of Postgres's 100 connections). To change it while everything is running:
-  `APP_COPIES=5 docker compose up -d --no-recreate`. nginx notices within seconds.
+- `APP_COPIES` in `.env` sets how many copies run (default 6, at most 7: each can
+  open 12 of Postgres's 100 connections). To change it while everything is running:
+  `APP_COPIES=7 docker compose up -d --no-recreate`. nginx notices within seconds.
 - The copies share no memory. Anything they must agree on belongs in Postgres or in
   the `uploads` volume, not in a Python variable.
 - The vendor list and the menu are cached in Redis (`app/menu/cache.py`). Endpoints
@@ -49,6 +50,37 @@ browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
 - `docker compose logs app` shows every copy, with its number in front of each line.
 - `nginx.conf` is the load balancer's configuration. After changing it:
   `docker compose restart proxy`.
+
+### The database and its standbys
+
+The database runs three times. One accepts changes (the primary); the other two (the
+standbys) copy every change within milliseconds and do nothing else. Patroni (`db/`) runs in
+all three containers. They agree on who is the primary through etcd (`etcd1` to `etcd3`),
+where every decision needs a majority, so there are never two primaries.
+
+- **When the primary is gone** for 30 seconds, the most up-to-date standby takes over. Until
+  then the app answers 503 ("busy") to whatever needs the database, and screens try again by
+  themselves. The old primary joins as a standby when it is back.
+- **Nothing needs redirecting:** `DATABASE_URL` lists all three, and the driver connects to
+  the one that accepts changes. The app never reads from a standby, so nobody sees old data.
+- **Payments and new passwords** are only confirmed once a standby has them too
+  (`SafeSession` in `app/auth/dependencies.py`). Of other changes, a failover can lose the
+  last moments.
+- **This is not a backup.** A mistaken `DELETE` reaches the standbys at once, and all three
+  run on one computer: if that breaks, the site is down. Real use also needs copies of the
+  database kept somewhere else.
+
+```bash
+docker compose exec db patronictl list                  # who is the primary?
+docker kill meal-ordering-app-db-1                      # try it: kill the primary...
+docker compose exec db2 patronictl list                 # ...30 s later there is a new one
+docker compose up -d                                    # and the old one comes back
+docker compose exec db patronictl switchover meal       # change the primary by choice
+docker compose exec db patronictl reinit meal db3       # copy a broken standby again
+```
+
+Every long-running container has `restart: unless-stopped`: Docker starts it again after a
+crash or a reboot, but not after you stopped it yourself.
 
 ### Monitoring
 
@@ -209,6 +241,10 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
   within 5 minutes, and 300 wrong passwords in total, both per network address. After
   that signing in answers 429 until the 5 minutes are over; the link from "forgot
   password" still works. Counted in Redis, so while Redis is down there is no limit.
+- **Staying signed in:** a student's login lasts 7 days and is renewed whenever they use
+  the app, so only someone away for a week signs in again. The answer to a request then
+  carries a new token in `X-Renewed-Token`, at most once a day. Staff and admins sign in
+  again every 24 hours. Both are settings in `app/core/config.py`.
 - **Change password** (signed in): customers on their profile page, vendors
   under 店家設定, admins at the top of the page. Every other device is signed
   out.
@@ -287,13 +323,15 @@ pickup time changes, after paying, or after 10 minutes (`cart.orderKey` in
 
 ## Looking at the database
 
-The database runs in the `db` container (Postgres, user/database from `.env`).
+The database runs in the `db`, `db2` and `db3` containers (Postgres, user/database from
+`.env`), all with the same data. Only the primary, normally `db`, accepts changes:
+`docker compose exec db patronictl list` shows which one it is.
 
 - From the terminal:
   `docker compose exec db psql -U meal -d meal`, then e.g. `\dt` (tables),
   `select id, name_zh, area from vendors;`, `\q` to quit.
 - With a GUI (TablePlus, DBeaver, pgAdmin, or the VS Code PostgreSQL
-  extension): host `localhost`, port `5433`, user and database `meal`, and the
+  extension): host `localhost`, port `5433` (`5435` for `db2`, `5436` for `db3`), user and database `meal`, and the
   `POSTGRES_PASSWORD` from `.env`.
 - Through the API: http://127.0.0.1:8000/docs lists every endpoint and can
   call them.

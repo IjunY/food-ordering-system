@@ -19,8 +19,8 @@ VendorStaff (one per stall, always there): the order board, every 4 s, and again
 after each button they press. They move orders along like a kitchen: accept at once,
 ready after LT_PREP_SECONDS, picked up LT_PICKUP_SECONDS later.
 
-Like the frontend, a screen asks again only after its last answer came back, and stops
-asking when a request fails until the person reloads (see Api.pause).
+Like the frontend, a screen asks again only after its last answer came back, and waits
+longer when a request fails (see Api.pause).
 
 Besides the HTTP requests, flows.txt (in the results folder) has what a student sees,
 apart from Locust's own stats so it does not skew their averages:
@@ -62,6 +62,7 @@ HOME_SHARE = float(os.getenv("LT_HOME_SHARE", "0.3"))
 ORDER_PAGE_POLL = 6  # pages/customer.js orderStatusPage
 HOME_PAGE_POLL = 10  # pages/customer.js homePage, with an active order
 BOARD_POLL = 4  # pages/admin.js adminBoard
+RETRY_SECONDS = 10  # router.js, after a failed request
 ALL_ITEMS_TTL = 60  # real/api.js getAllItems
 CATALOG_TTL = 30  # real/api.js getCatalog
 DONE = {"picked up", "cancelled"}
@@ -123,13 +124,12 @@ class Api(FastHttpUser):
         router.js starts a page's next timer only after the page has loaded
         (render() clears the timers, awaits the page, and the page calls poll()
         at the end), so the next check comes `every` seconds after the answer,
-        not on a fixed clock. When a request fails, the page throws before it
-        calls poll(), so it stops checking until the person reloads or moves on:
-        modelled as 10-30 s.
+        not on a fixed clock. After a failed request, router.js tries the page
+        again RETRY_SECONDS later.
         """
         if self.failed:
             self.failed = False
-            gevent.sleep(random.uniform(10, 30))
+            gevent.sleep(RETRY_SECONDS)
         else:
             gevent.sleep(every)
 

@@ -1,10 +1,15 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from signup import sign_up
 from sqlalchemy import select
 
+from app.auth import security
 from app.auth.models import User
-from app.auth.security import create_access_token
+from app.auth.security import create_access_token, decode_access_token
+from app.auth.states import UserRole
 from app.core.config import Settings
 
 ALICE = {
@@ -140,8 +145,9 @@ def test_me_rejects_expired_token(client: TestClient, settings: Settings) -> Non
     user = register(client)
     expired = create_access_token(
         user["id"],
-        settings.model_copy(update={"access_token_expire_minutes": -1}),
+        settings.model_copy(update={"student_login_minutes": -1}),
         token_version=0,
+        role=UserRole.CUSTOMER,
     )
 
     response = client.get(
@@ -160,7 +166,82 @@ def test_token_signed_with_another_secret_is_rejected(
             update={"jwt_secret": SecretStr("a-different-secret-0123456789-abcdefghij")}
         ),
         token_version=0,
+        role=UserRole.CUSTOMER,
     )
 
     response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {forged}"})
     assert response.status_code == 401
+
+
+# ---------- staying signed in ----------
+@pytest.mark.parametrize(
+    ("role", "days"), [(UserRole.CUSTOMER, 7), (UserRole.STAFF, 1), (UserRole.ADMIN, 1)]
+)
+def test_how_long_a_login_lasts(settings: Settings, role: UserRole, days: int) -> None:
+    token = create_access_token(1, settings, token_version=0, role=role)
+    claims = decode_access_token(token, settings)
+    assert claims is not None
+    left = claims.expires_at - datetime.now(UTC)
+    assert abs(left - timedelta(days=days)) < timedelta(seconds=10)
+
+
+def _token_with(
+    settings: Settings, user_id: int, role: UserRole, left: timedelta
+) -> str:
+    """A token that has this much time left."""
+    minutes = int(left.total_seconds() // 60)
+    return create_access_token(
+        user_id,
+        settings.model_copy(
+            update={"student_login_minutes": minutes, "staff_login_minutes": minutes}
+        ),
+        token_version=0,
+        role=role,
+    )
+
+
+def test_using_the_app_renews_a_students_login(
+    client: TestClient, settings: Settings
+) -> None:
+    user = register(client)
+
+    def renewed(left: timedelta) -> str | None:
+        token = _token_with(settings, user["id"], UserRole.CUSTOMER, left)
+        response = client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 200
+        return response.headers.get(security.RENEWED_TOKEN_HEADER)
+
+    assert renewed(timedelta(days=6, hours=1)) is None  # less than a day old
+    new = renewed(timedelta(hours=2))
+    assert new is not None
+    claims = decode_access_token(new, settings)
+    assert claims is not None
+    assert claims.expires_at - datetime.now(UTC) > timedelta(days=6, hours=23)
+    # and the new one works
+    response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {new}"})
+    assert response.status_code == 200
+
+
+def test_staff_logins_are_not_renewed(
+    client: TestClient, settings: Settings, auth_headers: object
+) -> None:
+    auth_headers("staff0001", UserRole.STAFF)  # type: ignore[operator]
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        user = session.scalars(select(User).where(User.student_id == "staff0001")).one()
+    token = _token_with(settings, user.id, UserRole.STAFF, timedelta(minutes=5))
+    response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert security.RENEWED_TOKEN_HEADER not in response.headers
+
+
+def test_a_refused_token_is_not_renewed(client: TestClient, settings: Settings) -> None:
+    user = register(client)
+    token = _token_with(settings, user["id"], UserRole.CUSTOMER, timedelta(hours=2))
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        session.get(User, user["id"]).token_version += 1  # e.g. the password changed
+        session.commit()
+    response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+    assert security.RENEWED_TOKEN_HEADER not in response.headers

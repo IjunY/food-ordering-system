@@ -19,7 +19,11 @@ class Settings(BaseSettings):
 
     # Signs the login tokens (HS256). No default on purpose: a guessable secret lets anyone forge a login.
     jwt_secret: SecretStr = Field(min_length=32)
-    access_token_expire_minutes: int = 60 * 24
+    # How long a login lasts. A student's is renewed whenever they use the app, so only
+    # someone away for this long has to sign in again (app/auth/dependencies.py). Staff and
+    # admins sign in every day: stalls may share a tablet, and these accounts can do more.
+    student_login_minutes: int = Field(default=60 * 24 * 7, gt=0)
+    staff_login_minutes: int = Field(default=60 * 24, gt=0)
 
     # Where uploaded photos are saved (served at /uploads/...). Relative paths are
     # relative to the folder the app is started from; in Docker this is a volume.

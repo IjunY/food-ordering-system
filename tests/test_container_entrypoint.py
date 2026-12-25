@@ -109,6 +109,7 @@ def test_container_start_migrates_then_seeds_then_starts_the_app(
     code, steps = _start_container(tmp_path, {"DEMO_PASSWORD": "demo-password-123"})
     assert code == 0
     assert steps == [
+        "python -m scripts.wait_for_db",
         "alembic upgrade head",
         "python -m scripts.seed_demo --if-empty",
         "app started",
@@ -118,7 +119,11 @@ def test_container_start_migrates_then_seeds_then_starts_the_app(
 def test_without_demo_password_nothing_is_seeded(tmp_path: Path) -> None:
     code, steps = _start_container(tmp_path, {})
     assert code == 0
-    assert steps == ["alembic upgrade head", "app started"]
+    assert steps == [
+        "python -m scripts.wait_for_db",
+        "alembic upgrade head",
+        "app started",
+    ]
 
 
 def test_a_failed_migration_keeps_the_app_from_starting(tmp_path: Path) -> None:
@@ -126,4 +131,10 @@ def test_a_failed_migration_keeps_the_app_from_starting(tmp_path: Path) -> None:
         tmp_path, {"DEMO_PASSWORD": "demo-password-123", "FAIL_ALEMBIC": "1"}
     )
     assert code != 0
-    assert steps == ["alembic upgrade head"]
+    assert steps == ["python -m scripts.wait_for_db", "alembic upgrade head"]
+
+
+def test_without_a_database_nothing_starts(tmp_path: Path) -> None:
+    code, steps = _start_container(tmp_path, {"FAIL_PYTHON": "1"})
+    assert code != 0
+    assert steps == ["python -m scripts.wait_for_db"]

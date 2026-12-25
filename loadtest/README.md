@@ -41,7 +41,7 @@ of its own (a git worktree) and start it there:
 git worktree add ../loadtest-tonight feat/loadtest
 ```
 
-It has its own containers, ports (8100 and 5434) and database, so the normal app keeps
+It has its own containers, ports (8100, 5434, 5437 and 5438) and databases, so the normal app keeps
 running and its data is not touched. The test data is made the first time and kept.
 `docker compose -p meal-loadtest down -v` throws it away; do that after changing
 `seed.py`.
@@ -90,7 +90,9 @@ All on the same Mac (15 cores), 6 minutes per run, on 2026-12-15:
 | One copy, database turns and indexes | 1,500 | 2.4 s | 0% | no |
 | Three copies | 1,500 | 250 ms | 0% | yes |
 
-These are only roughly comparable with newer runs. On 2026-12-25 the simulation was
+These are only roughly comparable with newer runs. The test data had no statistics then
+(`seed.py` made them but did not save them), so Postgres read the whole `order_items` table
+for every order board, which a real database would not do. On 2026-12-25 the simulation was
 brought up to date with the frontend (slower checking, the menu reused for a minute, the
 cart and payment pages, the board reloading after every button) and the number of stalls
 went from 6 to 24.
@@ -101,8 +103,8 @@ went from 6 to 24.
   Pay's sandbox. To test the payment code, add a mock-provider flow.
 - **Sign-up and login.** The test uses tokens made by `seed.py`, so it measures ordering
   and polling, not argon2. Logging in is deliberately expensive (about 64 MiB of memory
-  per password check), so a login rush, such as everyone's 24-hour token expiring at
-  lunch, needs its own scenario.
+  per password check), so a login rush, such as everyone opening the app
+  for the first time at lunch, needs its own scenario.
 - **Photos and the static frontend files.**
 - **A stall with more than 200 unfinished orders.** The board only loads the newest 200.
 - **Impatient people.** Real people under a slow app also tap refresh, which this does
