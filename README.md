@@ -155,6 +155,10 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
 
 ## Passwords
 
+- **Wrong passwords are limited** (`app/auth/limits.py`): 10 tries at one account
+  within 5 minutes, and 300 wrong passwords in total, both per network address. After
+  that signing in answers 429 until the 5 minutes are over; the link from "forgot
+  password" still works. Counted in Redis, so while Redis is down there is no limit.
 - **Change password** (signed in): customers on their profile page, vendors
   under 店家設定, admins at the top of the page. Every other device is signed
   out.

@@ -1020,6 +1020,7 @@ Object.assign(DICT.en, {
 Object.assign(DICT.zh, {
   'login.account': '學號或登入帳號',
   'login.forgot': '忘記密碼？',
+  'login.too_many': '密碼錯太多次了。請 {n} 分鐘後再試，或按「忘記密碼？」重新設定。',
   'forgot.title': '忘記密碼',
   'forgot.lead': '輸入你的登入帳號或 email，我們會把重設密碼的連結寄到這個帳號的 email。',
   'forgot.account': '登入帳號或 email',
@@ -1062,6 +1063,7 @@ Object.assign(DICT.zh, {
 Object.assign(DICT.en, {
   'login.account': 'Student ID or login ID',
   'login.forgot': 'Forgot password?',
+  'login.too_many': 'Too many wrong passwords. Try again in {n} min, or use "Forgot password?".',
   'forgot.title': 'Forgot your password?',
   'forgot.lead': "Enter your login ID or email. We'll send a link to set a new password to the account's email.",
   'forgot.account': 'Login ID or email',

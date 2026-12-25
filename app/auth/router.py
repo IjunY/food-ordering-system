@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from app.auth import service
 from app.auth.dependencies import DbSession, SignedInUser
 from app.auth.emails import password_reset_email, signup_code_email
+from app.auth.limits import LimitsLogin
 from app.auth.models import User
 from app.auth.schemas import (
     EmailCodeRequest,
@@ -48,8 +49,9 @@ def register(data: UserSignUp, session: DbSession) -> User:
     return service.sign_up(session, data)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[LimitsLogin])
 def login(data: UserLogin, request: Request, session: DbSession) -> TokenResponse:
+    """429 after too many wrong passwords, with the seconds to wait in Retry-After."""
     user = service.authenticate(session, data.student_id, data.password)
     return _token_response(user, request)
 
