@@ -795,7 +795,7 @@ export async function payPage({ oid }) {
         <span class="mt">${esc(t('pay.order_meta', { no: o.pickup_number, name: o.restaurant_name }))}</span>
       </section>
       ${['failed', 'expired'].includes(o.payment_attempt) ? C.Note({ text: t('pay.retry_note'), kind: 'err' }) : ''}
-      ${C.Note({ text: t(list.some((m) => m.method === 'line_pay') ? 'pay.sandbox_note' : 'pay.mock_note') })}
+      ${C.Note({ text: t(list.some((m) => ['line_pay', 'credit_card', 'apple_pay'].includes(m.method)) ? 'pay.sandbox_note' : 'pay.mock_note') })}
       <div class="sec"><h2>${esc(t('pay.choose'))}</h2></div>
       <div class="opts" role="radiogroup" aria-label="${esc(t('pay.choose'))}">
         ${list.map((m) => C.OptRow({ label: m.label, sub: m.hint, ic: METHOD_ICON[m.method] || 'wallet', selected: m.method === payState.method, action: 'pick-method', data: { method: m.method } })).join('')}
@@ -808,9 +808,16 @@ actions.pay = async (d, el) => {
   el.disabled = true;
   el.setAttribute('aria-busy', 'true');
   el.querySelector('span').textContent = t('pay.processing');
-  const res = await api.pay(d.oid, payState.method);
+  let res;
+  try {
+    res = await api.pay(d.oid, payState.method);
+  } catch (err) {
+    // 按鈕恢復成可以按；如果其實已經付過了，重畫時會直接換到訂單頁
+    await rerender();
+    throw err;
+  }
   if (res.status === 'redirect') {
-    // 線上付款：到金流商的付款頁（LINE Pay 或後端的模擬付款頁），付完會被導回這張單的取餐券
+    // 線上付款：到金流商的付款頁（LINE Pay、綠界或後端的模擬付款頁），付完會被導回這張單的取餐券
     // 購物車只清掉這一家，其他家的還留著等之後結帳
     cart.clearStore(d.rid);
     el.querySelector('span').textContent = t('pay.redirecting');

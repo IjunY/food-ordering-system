@@ -215,6 +215,26 @@ The pay button goes through the backend's payments module (`app/payments`).
      pass. Works on localhost: LINE Pay only redirects the browser, it does not
      call our server.
 
+- `ecpay`: the ECPay (綠界) **test environment**: credit card and Apple Pay, no real
+  money (`app/payments/ecpay.py`).
+  1. In `.env`: `PAYMENT_PROVIDER=ecpay`, plus the three `PAYMENT_ECPAY_...` lines from
+     `.env.example` (ECPay's public test shop, no account needed), then restart the app.
+  2. Pay with "Credit card": card `4311-9522-2222-2222`, any future date, any 3-digit
+     code; the text-message code is `1234`. ECPay's page also offers a few other
+     wallets, which cannot be turned off.
+  3. "Apple Pay" is only listed in Safari and in browsers on iPhone and iPad.
+  4. ECPay charges on its own page and then sends the result twice: through the
+     customer's browser (`/api/payments/ecpay/result`, works on localhost) and from its
+     server (`/api/payments/ecpay/notify`, only reaches a public address on port 80 or
+     443). Both carry a checksum, which is what the app trusts. If the browser was closed
+     too early, pressing "pay" again asks ECPay first, so nobody pays twice.
+  5. Money that arrives too late (the order was cancelled, or was paid another way) is
+     refunded automatically.
+
+LINE Pay and ECPay can be on together: `PAYMENT_PROVIDER=linepay,ecpay`. Each payment
+remembers how it was made (`payments.method`), so refunds go to the right provider. Keep
+a provider's keys in `.env` after turning it off, or its old orders cannot be refunded.
+
 "Pay at pickup" marks the order (`POST /api/orders/{id}/pay-at-pickup`) instead.
 The vendor's board has four columns: unpaid (pay at counter), paid (not
 accepted yet), accepted (preparing) and ready. Orders that are neither paid

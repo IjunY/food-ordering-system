@@ -1,7 +1,7 @@
 // 真後端（FastAPI，app/）的轉接層：呼叫 /api，再把回傳轉成畫面用的欄位（和 mock/api.js 同一套）。
 //
 // 資料庫是唯一的資料來源：餐廳、菜單、加點選項、訂單、付款、店家設定、菜單管理、報表、平台管理、照片都走後端。
-// 付款：線上付款導到後端設定的金流商（LINE Pay sandbox，或後端自己的模擬付款頁），付完再導回取餐券；
+// 付款：線上付款導到後端設定的金流商（LINE Pay、綠界的測試環境，或後端自己的模擬付款頁），付完再導回取餐券；
 //       到店付款只是在訂單上註記，店家看板會顯示「未付款・到店付款」。
 // 還在前端的只有等候時間：用後端給的排隊數（queue_count）和品項的備餐時間估
 // 後端回傳的文字都是 {zh, en}，這裡依目前語言換成字串；店家要編輯兩種語言的欄位另外放在 edit 裡。
@@ -242,13 +242,12 @@ export async function getMe() {
 // 畫面：pending_payment → paid → accepted → preparing → ready → picked_up
 const toBackendStatus = (s) => (s === 'picked_up' ? 'picked up' : s === 'accepted' ? 'preparing' : s);
 
-// 後端接的金流商：linepay 或 mock（模擬付款頁）。開一次問一次就好
+// 後端開放的線上付款方式（methods：mock、line_pay、credit_card、apple_pay）。開一次問一次就好
 let paymentConfig = null;
 function getPaymentConfig() {
   paymentConfig ??= http('GET', '/payments/config').catch((err) => { paymentConfig = null; throw err; });
   return paymentConfig;
 }
-const onlineMethod = async () => ((await getPaymentConfig()).provider === 'linepay' ? 'line_pay' : 'mock');
 
 // 訂單畫面要的店家位置與品項備餐時間：30 秒內重複用（菜單更久，見 getAllItems）
 let catalog = { at: 0, data: null };
@@ -263,12 +262,12 @@ async function getCatalog() {
 // 後端的訂單 → 畫面的訂單（顧客和店家看到的一樣）
 // 「確認中」的單：線上付好了是 paid（等店家接單）；還沒付是 pending_payment（到店付款的也是，但已經選好付款方式）
 async function toOrder(o) {
-  const [{ vendors, prep }, online] = await Promise.all([getCatalog(), onlineMethod()]);
+  const { vendors, prep } = await getCatalog();
   const v = vendors.get(o.vendor_id);
   const id = String(o.id);
   const paid = o.payment_status === 'paid';
   const refunded = o.payment_status === 'refunded'; // 線上付過、訂單取消後已退款
-  const method = paid || refunded ? online : o.pay_at_pickup ? 'cash_on_pickup' : null;
+  const method = paid || refunded ? o.payment_method : o.pay_at_pickup ? 'cash_on_pickup' : null;
 
   let status = o.status === 'picked up' ? 'picked_up' : o.status;
   if (status === 'confirming') status = paid ? 'paid' : 'pending_payment';
@@ -339,12 +338,13 @@ export async function listMyOrders() {
   return Promise.all(list.map((o) => toOrder(o)));
 }
 
-// 付款方式：後端接的線上金流（LINE Pay 或模擬付款頁）＋到店付款
+// 付款方式：後端開放的線上付款＋到店付款。
+// Apple Pay 只有 Safari 和 iPhone、iPad 的瀏覽器能用，其他裝置不列出來（綠界的頁面上也不能按）
 export async function listPaymentMethods() {
-  const online = (await getPaymentConfig()).provider === 'linepay'
-    ? { method: 'line_pay', short: 'LINE', label: 'LINE Pay', hint: t('pay.hint.linepay') }
-    : { method: 'mock', short: 'Pay', label: t('pay.method.mock'), hint: t('pay.hint.mock') };
-  return [online, { method: 'cash_on_pickup', short: t('pay.short.cash'), label: t('pay.method.cash_on_pickup'), hint: t('pay.hint.cash') }];
+  const { methods } = await getPaymentConfig();
+  const online = methods.filter((m) => m !== 'apple_pay' || 'ApplePaySession' in window)
+    .map((m) => ({ method: m, label: t(`pay.method.${m}`), hint: t(`pay.hint.${m}`) }));
+  return [...online, { method: 'cash_on_pickup', short: t('pay.short.cash'), label: t('pay.method.cash_on_pickup'), hint: t('pay.hint.cash') }];
 }
 
 // 到店付款：註記在訂單上就好。線上付款：後端建立付款，回傳付款頁網址，畫面把瀏覽器導過去，
@@ -354,8 +354,10 @@ export async function pay(order_id, method) {
     await http('POST', `/orders/${encodeURIComponent(order_id)}/pay-at-pickup`);
     return { status: 'succeeded' };
   }
-  const res = await http('POST', '/payments', { order_id: Number(order_id) });
-  return { status: 'redirect', url: res.checkout_url };
+  const res = await http('POST', '/payments', { order_id: Number(order_id), method });
+  // 綠界的付款頁有英文版，由後端的中繼頁告訴它
+  const url = res.checkout_url + (res.checkout_url.startsWith('/api/payments/ecpay/') && en() ? '?lang=en' : '');
+  return { status: 'redirect', url };
 }
 
 // 這個店家帳號的訂單（後端只給自己店的），新的在前。since：只要這個時間之後的（一頁 200 張，往前翻到夠為止）

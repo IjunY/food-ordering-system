@@ -5,13 +5,15 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.payments.states import PaymentStatus
+from app.payments.states import PaymentMethod, PaymentStatus
 
 
 class PaymentCreate(BaseModel):
     # 前端要開始付款時，只需要告訴我們「哪一張訂單」。
     # 注意這裡刻意「沒有 amount 欄位」：金額一律由後端從資料庫算，前端就算塞了價格也用不到。
     order_id: int = Field(gt=0)  # gt=0：編號一定是正整數，否則自動回 422
+    # 付款方式（GET /payments/config 列出的其中一種）；不填就用第一種
+    method: PaymentMethod | None = None
 
 
 class PaymentRead(BaseModel):
@@ -22,9 +24,15 @@ class PaymentRead(BaseModel):
     order_id: int
     amount: int
     status: PaymentStatus
+    method: PaymentMethod
     expires_at: datetime
     paid_at: datetime | None
     refunded_at: datetime | None
+
+
+class PaymentConfig(BaseModel):
+    # 顧客可以選的線上付款方式，照顯示順序
+    methods: list[PaymentMethod]
 
 
 class PaymentCreated(BaseModel):

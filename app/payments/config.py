@@ -3,13 +3,22 @@
 
 # lru_cache：函式第一次被呼叫時算出結果，之後直接回傳同一個結果（只讀一次 .env）
 from functools import lru_cache
-from typing import Literal, Self
+from typing import Self
 
 # Field 用來替欄位加上限制；SecretStr 會把值藏起來，印出來只會看到 '**********'
 from pydantic import Field, SecretStr, model_validator
 
 # BaseSettings 會自動從環境變數和 .env 檔讀值
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.payments.states import ECPAY_METHODS, PaymentMethod
+
+# 每家金流商提供哪些付款方式（付款頁照這個順序顯示）
+METHODS_BY_PROVIDER: dict[str, tuple[PaymentMethod, ...]] = {
+    "mock": (PaymentMethod.MOCK,),
+    "linepay": (PaymentMethod.LINE_PAY,),
+    "ecpay": ECPAY_METHODS,
+}
 
 
 class PaymentSettings(BaseSettings):
@@ -27,8 +36,9 @@ class PaymentSettings(BaseSettings):
     # 付款期限（分鐘）。gt=0 表示一定要大於 0
     expire_minutes: int = Field(default=15, gt=0)
 
-    # 用哪個金流商：mock（自己網站上的假付款頁）或 linepay（LINE Pay）
-    provider: Literal["mock", "linepay"] = "mock"
+    # 用哪個金流商：mock（自己網站上的假付款頁）、linepay（LINE Pay）、
+    # ecpay（綠界：信用卡和 Apple Pay）。真的金流商可以同時開，用逗號隔開：linepay,ecpay
+    provider: str = "mock"
 
     # LINE Pay 的商店資料（provider=linepay 時一定要有）。
     # 到 https://pay.line.me/tw/developers/techsupport/sandbox/creation 申請 sandbox，會寄來 Channel ID 和 Channel Secret
@@ -37,9 +47,50 @@ class PaymentSettings(BaseSettings):
     # 預設是 sandbox（測試環境，不會真的扣款）；正式上線才改成 https://api-pay.line.me
     linepay_api_url: str = "https://sandbox-api-pay.line.me"
 
+    # 綠界的特店資料（provider 有 ecpay 時一定要有）。測試環境的在 .env.example，是綠界公開給大家用的
+    ecpay_merchant_id: str = ""
+    ecpay_hash_key: SecretStr = SecretStr("")
+    ecpay_hash_iv: SecretStr = SecretStr("")
+    # 預設是測試環境（不會真的扣款）；正式上線才改成 https://payment.ecpay.com.tw
+    ecpay_api_url: str = "https://payment-stage.ecpay.com.tw"
+
+    @property
+    def providers(self) -> list[str]:
+        return [name.strip() for name in self.provider.split(",") if name.strip()]
+
+    @property
+    def methods(self) -> list[PaymentMethod]:
+        """顧客現在可以選的線上付款方式。"""
+        return [m for name in self.providers for m in METHODS_BY_PROVIDER[name]]
+
+    @model_validator(mode="after")
+    def known_providers(self) -> Self:
+        names = self.providers
+        if not names or len(set(names)) != len(names):
+            raise ValueError("PAYMENT_PROVIDER needs each provider once")
+        if unknown := set(names) - set(METHODS_BY_PROVIDER):
+            raise ValueError(f"Unknown PAYMENT_PROVIDER: {', '.join(sorted(unknown))}")
+        # 假付款頁誰都能按「付款成功」，不能和真的金流商一起開
+        if "mock" in names and len(names) > 1:
+            raise ValueError("PAYMENT_PROVIDER=mock cannot be combined with others")
+        return self
+
+    @model_validator(mode="after")
+    def ecpay_needs_keys(self) -> Self:
+        if "ecpay" in self.providers and not (
+            self.ecpay_merchant_id
+            and self.ecpay_hash_key.get_secret_value()
+            and self.ecpay_hash_iv.get_secret_value()
+        ):
+            raise ValueError(
+                "PAYMENT_PROVIDER=ecpay needs PAYMENT_ECPAY_MERCHANT_ID, "
+                "PAYMENT_ECPAY_HASH_KEY and PAYMENT_ECPAY_HASH_IV in .env"
+            )
+        return self
+
     @model_validator(mode="after")
     def linepay_needs_keys(self) -> Self:
-        if self.provider == "linepay" and not (
+        if "linepay" in self.providers and not (
             self.linepay_channel_id and self.linepay_channel_secret.get_secret_value()
         ):
             raise ValueError(
