@@ -748,7 +748,8 @@ export async function payPage({ oid }) {
     <section class="tick"><div class="top"><div><span>${esc(t('pay.amount_due'))}</span><b class="huge pix num">${money(o.total)}</b></div></div><div class="perf"></div>
       <dl class="num">${orderLines(o)}<div><dt>${esc(o.restaurant_name)}</dt><dd class="wrap">${esc(readyAt(o))}</dd></div></dl></section>
     ${['failed', 'expired'].includes(o.payment_attempt) ? `<p class="lead err" role="alert">${esc(t('pay.retry_note'))}</p>` : ''}
-    <fieldset class="ways"><legend class="pix">${esc(t('pay.choose'))}</legend>${list.map((m) => U.option({ id: `pay-${m.method}`, name: 'method', value: m.method, on: m === way, text: esc(m.label), input: 'pick-method' })).join('')}</fieldset>`, {
+    <fieldset class="ways"><legend class="pix">${esc(t('pay.choose'))}</legend>${list.map((m) => U.option({ id: `pay-${m.method}`, name: 'method', value: m.method, on: m === way, text: esc(m.label), input: 'pick-method' })).join('')}</fieldset>
+    <p class="hint">${esc(t('pay.unpaid_note'))}</p>`, {
     bottom: U.dock(`<button type="button" class="btn" data-action="pay" data-oid="${esc(oid)}" data-rid="${esc(o.restaurant_id)}"><span>${esc(t(way.method === 'cash_on_pickup' ? 'pay.place_cash' : 'pay.now'))}</span> ${U.price(o.total)}</button>${way.hint ? `<p>${esc(way.hint)}</p>` : ''}`, 'tall'),
   });
 }

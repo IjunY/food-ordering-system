@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.payments.models import Payment
-from app.payments.states import PaymentMethod, PaymentStatus
+from app.payments.states import ECPAY_METHODS, PaymentMethod, PaymentStatus
 
 # 「進行中或已付款」的狀態，對應 models.py 裡那個部分唯一索引
 ACTIVE_STATUSES = (PaymentStatus.PENDING, PaymentStatus.PAID)
@@ -78,6 +78,24 @@ def has_paid_payment(session: Session, order_id: int) -> bool:
     )
     # 查得到一筆就代表已付款；is not None 把結果轉成 True / False
     return session.scalar(query) is not None
+
+
+def unanswered_ecpay(
+    session: Session, order_ids: Iterable[int]
+) -> list[tuple[int, str]]:
+    """這些訂單裡，還沒聽到綠界說「成功或失敗」的付款：（訂單編號, 交易編號）。"""
+    query = (
+        select(Payment.order_id, Payment.trade_no)
+        .where(
+            Payment.order_id.in_(order_ids),
+            Payment.method.in_(ECPAY_METHODS),
+            # 過期只代表我們沒等到結果，不代表顧客沒付
+            Payment.status.in_((PaymentStatus.PENDING, PaymentStatus.EXPIRED)),
+            Payment.refunded_at.is_(None),
+        )
+        .order_by(Payment.id)
+    )
+    return [(order_id, trade_no) for order_id, trade_no in session.execute(query)]
 
 
 def latest_by_order(
