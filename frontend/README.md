@@ -65,7 +65,7 @@ python -m http.server 5174 -d frontend
 - 要使用者操作的步驟（點攤位、加入購物車、按接單…）做完會自動跳下一步；只看說明的步驟按「下一步」。離開教學那一頁時，頂列下方會出現「回到教學」
 - **教學期間是練習模式**：顧客的點餐流程（餐廳、菜單、下單、付款、訂單）和店家的接單看板一律走假資料（`api.js` 看 `store.js` 的 `inPractice()`），練習單不會送到真的店家，也不會改到真的訂單，也不會有飼料。熊貓是真的：教學時領養的就是自己的。店家自己的店不在假資料裡時，練習單借用牛肉先生的菜單；菜單管理、店家設定、報表照樣顯示自己店的真實資料
 - 看完或略過就記在這台瀏覽器（localStorage `tour_done:<身分>:<學號>`），換一台裝置會再出現一次。顧客在「帳號」頁、店家在後台頂列的「教學」可以重看
-- 教學的每一步定義在 `tour.js` 的 `CUSTOMER`、`STAFF` 陣列；文字在 `i18n.js` 的 `tour.c.*`（顧客）、`tour.s.*`（店家）。改了畫面的 class 名稱要記得一起改這兩個陣列
+- 教學的每一步定義在 `tour.js` 的 `CUSTOMER`、`STAFF` 陣列；文字在 `i18n/zh.json`、`en.json` 的 `tour.c.*`（顧客）、`tour.s.*`（店家）。改了畫面的 class 名稱要記得一起改這兩個陣列
 
 ## 假資料模式
 
@@ -107,6 +107,7 @@ frontend/
   css/student.css  學生端和登入頁的樣式
   css/tokens.css、base.css、app.css   店家和平台後台的樣式
   fonts/           像素字型 Cubic 11（由 scripts/build_pixel_font.py 切好）和它的授權
+  i18n/            畫面上的字：zh.json、en.json。加新字串時兩個檔都要補
   img/             瀏覽器分頁的小圖示（icon-student.svg、icon-staff.svg）、示範資料的插圖
   js/look.js       照頁面換樣式表
   js/pages/        customer.js（點餐、訂單、帳號）、group.js（團購）、pet.js（夥伴）、chat.js（AI 點餐）、admin.js（店家、平台）
@@ -120,7 +121,8 @@ frontend/
   js/mock/         假資料與假後端（使用教學、沒有後端時）
   js/tour.js       第一次登入的使用教學
   js/image.js      上傳前把照片縮小
-  js/store.js、router.js、main.js、i18n.js
+  js/store.js、router.js、main.js
+  js/i18n.js       讀中英文字串（i18n/）、切換語言
 ```
 
 ## 像素字型
@@ -136,7 +138,7 @@ uv run --no-project --with fonttools --with brotli python scripts/build_pixel_fo
 ## 餐廳與菜單資料
 
 真後端的餐廳與菜單在資料庫裡，一開始由 `scripts/nthu_menu.json` 灌進去（`scripts/seed_demo.py`），之後由店家在後台自己改、管理員新增店家。
-`js/mock/data.js` 是另一份，只給使用教學和沒有後端時用，兩份不用保持一致。
+`js/mock/data.json` 是另一份，只給使用教學和沒有後端時用，兩份不用保持一致。
 
 六家清大校本部學餐櫃位：風雲樓的牛肉先生、炭烤小姐、米麵研究所，水木的利竫和食，小吃部的珈名鮮茶、蘇記牛肉麵。
 2026-11-18 從 Google 地圖的公開資料整理：珈名鮮茶照 2026-03 的價目表照片列，其他店家只列評論裡寫到品項與價格的餐點。
