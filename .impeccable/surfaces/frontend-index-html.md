@@ -2,31 +2,33 @@
 version: 1
 slug: "frontend-index-html"
 primary_target: "frontend/index.html"
-related_targets: ["frontend/css/app.css","frontend/js/components.js","frontend/js/pages/customer.js","frontend/js/pages/admin.js"]
+related_targets: ["frontend/css/student.css","frontend/js/parts.js","frontend/js/pixel/scenes.js","frontend/js/pages/customer.js","frontend/js/pages/group.js","frontend/js/pages/pet.js","frontend/js/pages/chat.js","frontend/css/app.css","frontend/js/components.js","frontend/js/pages/admin.js"]
 ---
 
 # Frontend app (student, vendor and admin screens)
 
-Scope: the shipped plain HTML/CSS/JS frontend in `frontend/`, served by the backend at `/`. Mode: Operate. Student screens are phone-first (one column, max 30rem); vendor and admin screens are desktop/tablet-first.
+Scope: the shipped plain HTML/CSS/JS frontend in `frontend/`, served by the backend at `/`. Mode: Operate. Student screens are phone-first (one column, at most 480px); vendor and admin screens are desktop/tablet-first.
 
-Audience and job: students ordering ahead and watching one status; vendor staff advancing orders at a busy counter; an admin approving or suspending restaurants.
+Two looks: student and sign-in screens follow `DESIGN.md` (The Pixel Campus, `css/student.css`). Vendor and admin screens still follow `DESIGN-vendor.md` (The Purple Boarding Pass, `css/app.css`) until they are redesigned. `js/look.js` switches between the two style sheets.
 
-Screens: sign in, sign up, stalls home (active passes, search, sort, area tabs, stall grid), stall menu, item page, review order, payment (simulated), payment done, order pass, my orders, my account; vendor order board, menu management, store settings, reports; platform admin.
+Audience and job: students ordering ahead, watching one status and raising a panda with what they ate; vendor staff advancing orders at a busy counter; an admin opening vendors.
 
-Constraints: existing routes, API wiring and features stay. Restaurants and menus are still demo data and carry the SAMPLE DATA tag. Mockup-only flows with no backend are not built: onboarding, saved payment methods, change password, notification switch. Student ID accepts letters and digits (staff and admin accounts sign in on the same page). Light theme only.
+Student screens: sign in, sign up, forgotten and new password, stalls home (strip of the current order, search, sort, areas, two-column street of stalls), stall menu, dietary filter, dish, cart, payment, order page, orders (current, groups, past), group order, AI ordering (a placeholder until the chatbot is merged), pet, account. Vendor screens: order board, menu management, store settings, reports. Admin: platform.
 
-Open: pickup code format, live-update transport (currently polling), payment provider.
+Constraints: existing routes, API wiring and features stay. Food photos come from the vendors; without one the frame stays empty. Light theme only.
 
-## Direction contract
+Open: the chatbot that goes into the AI tab, the redesign of the vendor and admin screens.
 
-THESIS: The order is a boarding pass in a colourful NTHU-purple app, carried over unchanged from `mockups/student-ordering.html`. Refuses the delivery-app default of orange accents and floating carts, and the previous receipt-paper look.
+## Direction contract (student screens)
 
-OWN-WORLD: Purple shell (#5B2A86 header, CTAs, active tabs, steppers) on a lilac ground (#FAF8FC); white cards with two-layer purple-tinted shadows and no borders; sun-yellow (#FFC23D) only for the code prefix and progress; status bands purple, green (ready), grey (cancelled); radii 10/8/6/4-5px with 14px only on the pass; Archivo condensed for numerals and labels, Noto Sans TC for all words.
+THESIS: Every page is a place on a pixel-art campus with the student's own panda in it; the app around it stays plain and quick. Refuses the purple ticket look another course project also has, walls of text on stall cards, and a pet that is grown in a few days.
 
-STORY: The student signs in, sees their passes first, picks a stall, customises a dish, pays, and watches the pass turn green. The vendor sees the same pass as a kitchen ticket and moves it column to column.
+OWN-WORLD: Drawn by code on low-resolution canvases and enlarged by whole numbers; white paper with a 3px ink edge and cut corners; yellow (#FFC93C) for actions, the current tab and progress, ink (#17242E) for what is chosen; light green (#C2F7AE) for ready; Cubic 11 for titles, numbers and prices, Noto Sans TC for sentences.
 
-FIRST VIEWPORT: Purple header (title, 中|EN). Active mini passes first. Then 所有攤位 with SAMPLE DATA, a compact search and sort row, area tabs with counts, and a two-column stall grid. Three-tab bar with the yellow orders badge.
+STORY: The student sees the panda and the current order first, picks a stall by its queue, orders, pays, and follows the panda to the counter. The meal becomes food for the panda, which takes one semester (16 weeks at 8 to 10 meals a week) to grow up and then moves to the garden.
 
-FORM: User-pinned direction inherited from the mockup's contract. seed:3818d2e4f9be775f. Signature interaction: the 90 ms two-step snap on the status chip and legs when an order's status changes, on student passes and on new kitchen tickets.
+FIRST VIEWPORT: The lake with bamboo and the panda saying one line; the strip of the order that is ready or next; search and sort; areas; the first stalls with their queues; five tabs.
+
+FORM: Chosen by the user through the mockup `mockups/pixel-campus.html`. Signature interaction: tapping a food in the bag feeds the panda, and the bar moves by one portion.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

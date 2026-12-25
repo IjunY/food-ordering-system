@@ -23,7 +23,7 @@ from app.orders.schemas import OrderCreate, OrderItemCreate, OrderItemRead, Orde
 from app.orders.states import ALLOWED_TRANSITIONS, OrderStatus
 from app.payments import refunds
 from app.payments import repo as payments_repo
-from app.payments.provider import PaymentProvider
+from app.payments.registry import PaymentProviders
 
 
 def _manages(user: User, order: Order) -> bool:
@@ -259,7 +259,7 @@ def _change_status(
     session: Session,
     order: Order,
     new_status: OrderStatus,
-    provider: PaymentProvider,
+    providers: PaymentProviders,
 ) -> Order:
     """Moves the order on (the caller has locked its row). A cancelled order that was
     paid online is refunded first; if the refund fails, nothing changes (502).
@@ -269,7 +269,7 @@ def _change_status(
             f"Cannot change an order from '{order.status.value}' to '{new_status.value}'"
         )
     if new_status is OrderStatus.CANCELLED:
-        refunds.refund_order(session, provider, order.id)
+        refunds.refund_order(session, providers, order.id)
     order.status = new_status
     now = datetime.now(UTC)
     if new_status is OrderStatus.PREPARING:
@@ -287,18 +287,18 @@ def update_status(
     user: User,
     order_id: int,
     new_status: OrderStatus,
-    provider: PaymentProvider,
+    providers: PaymentProviders,
 ) -> Order:
     """The vendor's staff moving an order forward (or cancelling it)."""
     order = get_order(session, user, order_id, for_update=True)
     if not _manages(user, order):
         # e.g. staff looking at an order they placed themselves at another vendor
         raise ForbiddenError("Only the vendor's staff can change this order")
-    return _change_status(session, order, new_status, provider)
+    return _change_status(session, order, new_status, providers)
 
 
 def cancel_order(
-    session: Session, user: User, order_id: int, provider: PaymentProvider
+    session: Session, user: User, order_id: int, providers: PaymentProviders
 ) -> Order:
     """Cancels the order; if it was paid online, the payment is refunded in full."""
     order = get_order(session, user, order_id, for_update=True)
@@ -312,7 +312,7 @@ def cancel_order(
             raise ForbiddenError(
                 "This order is already being prepared and can no longer be cancelled"
             )
-    return _change_status(session, order, OrderStatus.CANCELLED, provider)
+    return _change_status(session, order, OrderStatus.CANCELLED, providers)
 
 
 def choose_pay_at_pickup(session: Session, user: User, order_id: int) -> Order:
@@ -346,17 +346,13 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
     menu_items = {m.id: m for m in menu_repo.get_many(session, item_ids)}
     vendor_ids = {order.vendor_id for order in orders}
     vendors = {v.id: v for v in menu_repo.get_vendors(session, vendor_ids)}
-    payment_status = {
-        order_id: status.value
-        for order_id, status in payments_repo.latest_status_by_order(
-            session, [o.id for o in orders]
-        ).items()
-    }
+    payments = payments_repo.latest_by_order(session, [o.id for o in orders])
 
     group_codes = groups_repo.codes_by_order(session, [o.id for o in orders])
 
     result = []
     for order in orders:
+        payment = payments.get(order.id)  # (status, method) of its latest payment
         lines = [
             OrderItemRead(
                 id=item.id,
@@ -382,7 +378,8 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
                 vendor_name=vendors[order.vendor_id].name,
                 items=lines,
                 total=sum(line.subtotal for line in lines),
-                payment_status=payment_status.get(order.id, "unpaid"),
+                payment_status=payment[0].value if payment else "unpaid",
+                payment_method=payment[1] if payment else None,
                 pay_at_pickup=order.pay_at_pickup,
                 pickup_time=order.pickup_time,
                 accepted_at=order.accepted_at,

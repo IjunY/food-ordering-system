@@ -2,6 +2,8 @@
 // 每 15 分鐘一個時段（12:00、12:15…），最早是現在起 30 分鐘後，最晚 24 小時內。
 // 店家設了「可預約時段」（pickup_hours，例如 [{open: '11:00', close: '13:30'}]，每天一樣、台灣時間）
 // 就只能選這些時段裡的時間，頭尾都可以選；沒設就全天都可以
+import { t } from './i18n.js';
+
 export const SLOT_MINUTES = 15;
 export const MIN_LEAD_MINUTES = 30;
 export const MAX_AHEAD_HOURS = 24;
@@ -37,4 +39,4 @@ export function slotAllowed(iso, now = Date.now(), hours = []) {
 }
 
 // 給人看的時段文字：「11:00–13:30、17:00–19:30」
-export const hoursText = (hours = []) => hours.map((p) => `${p.open}–${p.close}`).join('、');
+export const hoursText = (hours = []) => hours.map((p) => `${p.open}–${p.close}`).join(t('fmt.list_sep'));

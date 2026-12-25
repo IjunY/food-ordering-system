@@ -15,7 +15,7 @@ from app.orders.models import Order, OrderItem
 from app.orders.pickup import TAIWAN
 from app.orders.states import OrderStatus
 from app.payments.models import Payment
-from app.payments.states import PaymentStatus
+from app.payments.states import PaymentMethod, PaymentStatus
 from app.reports.schemas import ReportRange, ReportRead
 from app.reports.service import own_report, periods
 
@@ -99,6 +99,7 @@ def sell(
                         order_id=order.id,
                         amount=100,
                         status=payment,
+                        method=PaymentMethod.MOCK,
                         trade_no=f"test-{order.id}",
                         expires_at=at + timedelta(minutes=15),
                     )

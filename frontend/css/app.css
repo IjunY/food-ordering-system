@@ -1,4 +1,4 @@
-/* 清大點餐前端：The Purple Boarding Pass（設計規則見根目錄 DESIGN.md）
+/* 清大點餐前端：The Purple Boarding Pass（設計規則見根目錄 DESIGN-vendor.md）
  * 紫色外殼（頂列、主要按鈕、選取中）＋淡紫底＋白卡；黃色只給取餐號字首與進度；狀態改變用跳的不用淡入。
  * 顧客端：手機單欄。店家端：桌機／平板，同一套取餐券當廚房票。 */
 @import url("./tokens.css");

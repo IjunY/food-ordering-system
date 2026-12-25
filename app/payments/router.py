@@ -5,16 +5,23 @@
 from html import escape  # 把 < > & 等符號轉成安全的寫法，防止 XSS 攻擊
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
 from app.auth.dependencies import CurrentUser, DbSession
 from app.core.errors import NotFoundError
 from app.payments import service
 from app.payments.config import PaymentSettings, get_payment_settings
+from app.payments.ecpay import EcpayProvider
 from app.payments.models import Payment
-from app.payments.provider import LinePayProvider, MockProvider, PaymentProvider
-from app.payments.schemas import PaymentCreate, PaymentCreated, PaymentRead
+from app.payments.provider import LinePayProvider, MockProvider
+from app.payments.registry import PaymentProviders
+from app.payments.schemas import (
+    PaymentConfig,
+    PaymentCreate,
+    PaymentCreated,
+    PaymentRead,
+)
 from app.payments.states import PaymentStatus
 
 # prefix：這個檔案裡所有網址前面都會自動加上 /payments
@@ -40,13 +47,6 @@ def get_mock_provider(settings: SettingsDep) -> MockProvider:
     return MockProvider(settings.webhook_secret.get_secret_value())
 
 
-def get_provider(request: Request, settings: SettingsDep) -> PaymentProvider:
-    # 照設定選金流商（.env 的 PAYMENT_PROVIDER）
-    if settings.provider == "linepay":
-        return get_linepay_provider(request, settings)
-    return get_mock_provider(settings)
-
-
 def get_linepay_provider(request: Request, settings: SettingsDep) -> LinePayProvider:
     return LinePayProvider(
         channel_id=settings.linepay_channel_id,
@@ -57,9 +57,33 @@ def get_linepay_provider(request: Request, settings: SettingsDep) -> LinePayProv
     )
 
 
-ProviderDep = Annotated[PaymentProvider, Depends(get_provider)]
+def get_ecpay_provider(request: Request, settings: SettingsDep) -> EcpayProvider:
+    return EcpayProvider(
+        merchant_id=settings.ecpay_merchant_id,
+        hash_key=settings.ecpay_hash_key.get_secret_value(),
+        hash_iv=settings.ecpay_hash_iv.get_secret_value(),
+        api_url=settings.ecpay_api_url,
+        app_url=str(request.base_url),
+    )
+
+
 MockProviderDep = Annotated[MockProvider, Depends(get_mock_provider)]
 LinePayDep = Annotated[LinePayProvider, Depends(get_linepay_provider)]
+EcpayDep = Annotated[EcpayProvider, Depends(get_ecpay_provider)]
+
+
+def get_providers(
+    settings: SettingsDep, mock: MockProviderDep, linepay: LinePayDep, ecpay: EcpayDep
+) -> PaymentProviders:
+    # .env 有填金鑰的才算數（填了金鑰但沒開放的，舊訂單還是能退款）
+    return PaymentProviders(
+        mock=mock,
+        linepay=linepay if settings.linepay_channel_id else None,
+        ecpay=ecpay if settings.ecpay_merchant_id else None,
+    )
+
+
+ProvidersDep = Annotated[PaymentProviders, Depends(get_providers)]
 
 
 async def get_raw_body(request: Request) -> bytes:
@@ -67,16 +91,27 @@ async def get_raw_body(request: Request) -> bytes:
     return await request.body()
 
 
+def require_mock_provider(settings: SettingsDep) -> None:
+    if "mock" not in settings.providers:
+        raise NotFoundError("Not found")
+
+
 def require_mock_enabled(request: Request, settings: SettingsDep) -> None:
     # 假付款頁只能在開發和測試環境使用，正式環境（prod）一律回 404，假裝不存在。
     # 否則任何人都能在正式網站上按「模擬付款成功」白吃白喝。
-    # 改用 LINE Pay 之後也關掉：只能走真的金流商
-    if request.app.state.app_settings.app_env == "prod" or settings.provider != "mock":
+    # 改用真的金流商之後也關掉
+    require_mock_provider(settings)
+    if request.app.state.app_settings.app_env == "prod":
         raise NotFoundError("Not found")
 
 
 def require_linepay(settings: SettingsDep) -> None:
-    if settings.provider != "linepay":
+    if "linepay" not in settings.providers:
+        raise NotFoundError("Not found")
+
+
+def require_ecpay(settings: SettingsDep) -> None:
+    if "ecpay" not in settings.providers:
         raise NotFoundError("Not found")
 
 
@@ -98,22 +133,22 @@ def create_payment(
     data: PaymentCreate,  # FastAPI 會自動把請求的 JSON 轉成 PaymentCreate，格式錯誤回 422
     session: DbSession,
     user: CurrentUser,
-    provider: ProviderDep,
+    providers: ProvidersDep,
     settings: SettingsDep,
 ) -> PaymentCreated:
-    """開始付款：前端傳訂單編號，回傳付款頁網址。"""
+    """開始付款：前端傳訂單編號和付款方式，回傳付款頁網址。"""
     payment, checkout_url = service.create_payment(
-        session, user, provider, settings, data.order_id
+        session, user, providers, settings, data.order_id, data.method
     )
     return PaymentCreated(
         payment=PaymentRead.model_validate(payment), checkout_url=checkout_url
     )
 
 
-@router.get("/config")
-def payment_config(settings: SettingsDep) -> dict[str, str]:
-    """前端用：目前接的是哪個金流商（mock 或 linepay），付款頁顯示對應的選項。"""
-    return {"provider": settings.provider}
+@router.get("/config", response_model=PaymentConfig)
+def payment_config(settings: SettingsDep) -> PaymentConfig:
+    """前端用：顧客可以選哪些線上付款方式。"""
+    return PaymentConfig(methods=settings.methods)
 
 
 # ---------- LINE Pay 付款完成／取消後，瀏覽器被導回來的網址 ----------
@@ -148,15 +183,84 @@ def linepay_cancel(
     return _back_to_order(payment.order_id, payment.status == PaymentStatus.PAID)
 
 
-@router.post("/callback")
+# ---------- 綠界（信用卡、Apple Pay）：進付款頁、收付款結果 ----------
+# 一樣不檢查登入。能不能相信付款結果，看的是綠界附上的檢查碼。
+
+
+@router.get(
+    "/ecpay/checkout/{trade_no}",
+    dependencies=[Depends(require_ecpay)],
+    include_in_schema=False,
+)
+def ecpay_checkout(
+    trade_no: str, session: DbSession, provider: EcpayDep, lang: str = "zh"
+) -> Response:
+    """中繼頁：打開後自動把表單送到綠界的付款頁。"""
+    payment, can_pay = service.open_ecpay_checkout(session, trade_no)
+    if not can_pay:
+        return _back_to_order(payment.order_id, payment.status == PaymentStatus.PAID)
+    english = lang == "en"
+    action, fields = provider.checkout_form(
+        payment.trade_no, payment.amount, payment.method, payment.order_id, english
+    )
+    inputs = "\n".join(
+        f'<input type="hidden" name="{escape(name)}" value="{escape(value)}">'
+        for name, value in fields.items()
+    )
+    title = "Opening the payment page…" if english else "前往付款頁…"
+    button = "Continue" if english else "繼續付款"
+    page = f"""<!doctype html>
+<html lang="{"en" if english else "zh-Hant"}">
+<head><meta charset="utf-8"><title>{title}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body>
+  <p>{title}</p>
+  <form method="post" action="{escape(action)}">
+{inputs}
+    <noscript><button type="submit">{button}</button></noscript>
+  </form>
+  <script>document.forms[0].submit()</script>
+</body>
+</html>"""
+    # no-store：表單裡有建立時間，按上一頁回來要重新產生
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
+@router.post(
+    "/ecpay/result", dependencies=[Depends(require_ecpay)], include_in_schema=False
+)
+def ecpay_result(
+    session: DbSession,
+    provider: EcpayDep,
+    body: Annotated[bytes, Depends(get_raw_body)],
+) -> RedirectResponse:
+    """付完款，綠界讓顧客的瀏覽器帶著結果 POST 回來。"""
+    payment = service.handle_ecpay_result(session, provider, body)
+    return _back_to_order(payment.order_id, payment.status == PaymentStatus.PAID)
+
+
+@router.post(
+    "/ecpay/notify", dependencies=[Depends(require_ecpay)], include_in_schema=False
+)
+def ecpay_notify(
+    session: DbSession,
+    provider: EcpayDep,
+    body: Annotated[bytes, Depends(get_raw_body)],
+) -> PlainTextResponse:
+    """綠界的伺服器通知付款結果。要回「1|OK」，不然它會一直重送。"""
+    service.handle_ecpay_result(session, provider, body)
+    return PlainTextResponse("1|OK")
+
+
+@router.post("/callback", dependencies=[Depends(require_mock_provider)])
 def payment_callback(
     session: DbSession,
-    provider: ProviderDep,
+    provider: MockProviderDep,
     body: Annotated[bytes, Depends(get_raw_body)],
     # Header()：從 HTTP 標頭讀值。參數 x_signature 對應標頭 X-Signature
     x_signature: Annotated[str, Header()],
 ) -> dict[str, bool]:
-    """金流商通知付款結果（伺服器對伺服器）。
+    """假金流商通知付款結果（伺服器對伺服器）。
 
     這個網址不需要登入：呼叫它的是金流商的伺服器，不是使用者。
     安全性靠的是簽章，沒有正確簽章的通知一律拒絕。
