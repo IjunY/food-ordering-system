@@ -18,7 +18,8 @@ from app.auth.schemas import (
     UserRead,
     UserSignUp,
 )
-from app.auth.security import create_access_token
+from app.auth.security import create_access_token, run_password_check
+from app.core.db import run_with_db
 from app.mail.sender import Mailer, get_mailer, send_quietly
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -50,9 +51,16 @@ def register(data: UserSignUp, session: DbSession) -> User:
 
 
 @router.post("/login", response_model=TokenResponse, dependencies=[LimitsLogin])
-def login(data: UserLogin, request: Request, session: DbSession) -> TokenResponse:
+async def login(data: UserLogin, request: Request) -> TokenResponse:
     """429 after too many wrong passwords, with the seconds to wait in Retry-After."""
-    user = service.authenticate(session, data.student_id, data.password)
+    found = await run_with_db(
+        request, lambda session: service.find_account(session, data.student_id)
+    )
+    # The database is free for others again. If the password changes right now, the
+    # token below is already out of date (token_version), so it does not work.
+    user = await run_password_check(
+        request, lambda: service.check_login(found, data.password)
+    )
     return _token_response(user, request)
 
 

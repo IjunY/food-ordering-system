@@ -177,6 +177,9 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
   within 5 minutes, and 300 wrong passwords in total, both per network address. After
   that signing in answers 429 until the 5 minutes are over; the link from "forgot
   password" still works. Counted in Redis, so while Redis is down there is no limit.
+- **Checking a password** is slow on purpose. Signing in does it without holding one of
+  the database's turns, at most 2 at a time per copy of the app (`PASSWORD_CHECKS` in
+  `app/auth/security.py`), so a rush of sign-ins does not hold up orders.
 - **Change password** (signed in): customers on their profile page, vendors
   under 店家設定, admins at the top of the page. Every other device is signed
   out.
