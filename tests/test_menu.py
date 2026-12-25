@@ -118,6 +118,7 @@ def test_staff_can_create_update_and_delete(
         "image_url": None,
         "option_groups": [],
         "dietary_tags": [],
+        "food_kind": "noodle",
     }
 
     # PATCH changes only what is sent

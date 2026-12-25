@@ -21,6 +21,7 @@ from app.groups.router import router as groups_router
 from app.menu.router import router as menu_router
 from app.orders.router import router as orders_router
 from app.payments.router import router as payments_router
+from app.pet.router import router as pet_router
 from app.uploads.router import router as uploads_router
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(orders_router, prefix="/api")
     app.include_router(groups_router, prefix="/api")
     app.include_router(payments_router, prefix="/api")
+    app.include_router(pet_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(uploads_router, prefix="/api")
 
