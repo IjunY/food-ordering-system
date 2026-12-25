@@ -2,6 +2,7 @@
 // 所以顧客分頁下的單會出現在店家分頁的接單看板）。
 // 有真後端時只在使用教學（練習模式）用到：練習點餐、練習接單都走這裡，不會送到資料庫。
 // 沒有真後端時（直接開檔案、claude.ai 上的示範頁）全部畫面都用這裡的資料。
+import { kindsOf } from '../taste.js';
 import { getLang } from '../i18n.js';
 import { session } from '../store.js';
 import { shrinkImage } from '../image.js';
@@ -73,6 +74,7 @@ function outRestaurant(d, r) {
     owner_account: r.owner_account, today_order_count: r.today_order_count,
     allow_cash_on_pickup: r.allow_cash_on_pickup, allow_scheduled_pickup: r.allow_scheduled_pickup, pickup_hours: r.pickup_hours || [],
     concurrent_capacity: r.concurrent_capacity, pickup_hold_minutes: r.pickup_hold_minutes,
+    kinds: kindsOf(r.name.zh, (d.menus[r.id]?.items || []).map((i) => ({ name: i.name.zh, category: d.menus[r.id].categories.find((c) => c.id === i.category_id)?.name.zh ?? '' }))),
     // 首頁搜尋用：店名和品項名稱，中英文都比對（和 real/api.js 同一個格式）
     search: {
       names: [r.name.zh, r.name.en],

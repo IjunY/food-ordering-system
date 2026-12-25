@@ -124,6 +124,7 @@ frontend/
   js/pages/        customer.js（點餐、訂單、帳號）、group.js（團購）、pet.js（夥伴）、chat.js（AI 點餐）、admin.js（店家、平台）
   js/chat.js       AI 點餐的對話紀錄；chatcards.js 卡片的樣子、confirm.js 要先問過才做的事、yesno.js 是不是「好」
                    groupchat.js 對話裡的團購、pay.js 付款方式、dishdialog.js 選規格的面板、stalls.js 店家和菜單
+  js/taste.js      一家店賣哪一類（飯、麵、早午餐、鍋物、飲料，從菜單算）、這個人常吃哪幾家（點過的次數，越近越重）
   js/talk.js       語音模式怎麼輪流說話；voice.js 聽和唸、echo.js 分出自己的聲音和插話、loud.js 從音量看有沒有人開口、ears.js 中英文哪一個聽對了
   js/phrases/      對話裡其他語言的字
   js/parts.js      學生端的零件（頁框、按鈕、欄位、選項、場景…）

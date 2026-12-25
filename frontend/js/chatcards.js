@@ -5,6 +5,7 @@ import { cart, cartTotal, groupPickup } from './store.js';
 import * as C from './components.js';
 import * as U from './parts.js';
 import { knownStall, canPick, chosenOf } from './stalls.js';
+import { byTaste } from './taste.js';
 import { payPart, unpaid } from './pay.js';
 import { MAX_QTY } from './dishdialog.js';
 import { chat, orderOf } from './chat.js';
@@ -33,12 +34,13 @@ function stallRow(rid) {
   return s ? `<li><a href="#r-${esc(rid)}"><span><b>${esc(s.r.name)}</b><span class="num">${esc(U.waitText(s.r))}</span></span>${U.icon('chev', 12)}</a></li>` : '';
 }
 
-// 問「有哪些店」會有三十幾家：先列幾家，其他的到攤位頁看
+// 問「有哪些店」會有三十幾家：先列他最可能想吃的幾家，其他的到攤位頁看
 const FEW = 6;
 function stallList(rids) {
   const known = rids.filter(knownStall);
-  const few = known.length > FEW + 1 ? known.slice(0, FEW) : known;
-  const all = few.length < known.length ? `<li><a href="#home"><span><b>${esc(t('chat.all_stalls', { n: known.length }))}</b></span>${U.icon('chev', 12)}</a></li>` : '';
+  const taste = () => byTaste(known.map((rid) => knownStall(rid).r), chat.past).list.map((r) => String(r.id));
+  const few = known.length > FEW + 1 ? taste().slice(0, FEW) : known;
+  const all = few.length < known.length ? `<li><button type="button" data-action="all-stalls"><span><b>${esc(t('chat.all_stalls', { n: known.length }))}</b></span>${U.icon('chev', 12)}</button></li>` : '';
   return `<ul class="rows">${few.map(stallRow).join('')}${all}</ul>`;
 }
 

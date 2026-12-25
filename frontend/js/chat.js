@@ -16,7 +16,7 @@ const KEEP = 60; // 留在裝置上的訊息數
 //   chips: [文字], tail: 卡片下面那句問句, asks: [還沒回答的題目，見 confirm.js], failed }
 // seen：每張訂單、每個團購上次看到的狀態（pages/chat.js 的 tellNews）
 // tongue：對話的語言，跟著對方走（zh、en、ja…），不影響畫面其他地方；ui：那時候畫面的語言
-export const chat = { owner: null, messages: [], seen: {}, tongue: 'zh', ui: null, busy: false, draft: '', lastOrder: null };
+export const chat = { owner: null, messages: [], seen: {}, tongue: 'zh', ui: null, busy: false, draft: '', lastOrder: null, past: [] };
 
 const uid = () => session.get()?.user?.id;
 export const stillMine = (owner) => owner === uid(); // 等的時候可能登出、換人了
@@ -26,7 +26,7 @@ export function load() {
   if (!mine) {
     forgetGroups();
     Object.keys(orders).forEach((k) => delete orders[k]);
-    Object.assign(chat, { busy: false, draft: '', lastOrder: null });
+    Object.assign(chat, { busy: false, draft: '', lastOrder: null, past: [] });
   }
   if (!chat.busy) { // 還在回答：記憶體裡的比存起來的新
     const saved = read('chat', null);

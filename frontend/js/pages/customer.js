@@ -1,5 +1,6 @@
 // 學生端畫面：登入、註冊、攤位、菜單、購物車、付款、訂單、帳號（像素校園版）。
 // 樣子在 css/student.css，共用的小件在 parts.js。夥伴頁在 pages/pet.js、團購在 pages/group.js
+import { byTaste, KINDS } from '../taste.js';
 import { api, USE_MOCK } from '../api.js';
 import { t, setLang, problem } from '../i18n.js';
 import { session, cart, cartCount, cartTotal, homeOf, groupMode, remove } from '../store.js';
@@ -270,7 +271,8 @@ forms.reset = async (fd, form) => {
 };
 
 // ======================= 首頁：成功湖邊的攤位 =======================
-const home = { location: 'all', sort: 'wait', q: '', list: [] };
+const home = { location: 'all', kind: 'all', sort: 'taste', q: '', list: [], eaten: new Map(), whole: false };
+const FEW = 6; // 先列這麼多家，按「看全部」再列其他的
 const LOCATIONS = [['all', 'home.loc_all'], ['shuimu', 'home.loc_shuimu'], ['snack', 'home.loc_snack'], ['fengyun', 'home.loc_fengyun']];
 
 // 搜尋：店名或品項名稱含有關鍵字就列出（中英文都比對，不分大小寫、全半形）。
@@ -289,21 +291,31 @@ function shopTile(r, hits, n) {
       <span class="plate"><b>${esc(r.name)}</b><span class="num" aria-hidden="true">${esc(U.waitText(r))}</span><span class="visually-hidden">${esc(U.waitLong(r))}</span></span>${n ? `<span class="tag num">${esc(t('home.tag', { n }))}</span>` : ''}</a>
     ${hits.length ? `<ul class="hits num" aria-label="${esc(t('home.hits', { name: r.name }))}">${hits.slice(0, 3).map((d) => `<li><a href="#item-${esc(r.id)}-${esc(d.id)}"><span>${esc(d.name)}</span><span>${unit(d.price)}</span></a></li>`).join('')}${hits.length > 3 ? `<li class="more">${esc(t('home.hits_more', { n: hits.length - 3 }))}</li>` : ''}</ul>` : ''}</li>`;
 }
-function streetHtml() {
+// 符合現在選的區域、種類和關鍵字的店
+function street() {
   const q = norm(home.q.trim());
-  const c = cart.get();
-  const rows = home.list
-    .filter((r) => home.location === 'all' || r.area === home.location)
+  return home.list
+    .filter((r) => (home.location === 'all' || r.area === home.location) && (home.kind === 'all' || r.kinds.includes(home.kind)))
     .map((r) => [r, matchStall(r, q)])
     .filter(([, hits]) => hits);
+}
+function streetHtml() {
+  const c = cart.get();
+  const all = street();
+  const rows = home.whole || home.q.trim() || all.length <= FEW + 1 ? all : all.slice(0, FEW);
+  const yours = home.sort === 'taste' && rows.some(([r]) => home.eaten.has(r.id) && U.takesOrders(r));
   if (!rows.length) return `<li class="none">${esc(t('home.no_match'))}</li>`;
-  return rows.map(([r, hits]) => shopTile(r, hits, cartCount(c.stores.find((x) => x.restaurant_id === r.id)))).join('')
-    + (rows.length % 2 ? `<li class="decor" aria-hidden="true">${U.art('tree', { pick: 1 })}</li>` : '');
+  return (yours ? `<li class="none yours">${esc(t('home.yours'))}</li>` : '')
+    + rows.map(([r, hits]) => shopTile(r, hits, cartCount(c.stores.find((x) => x.restaurant_id === r.id)))).join('')
+    + (rows.length % 2 ? `<li class="decor" aria-hidden="true">${U.art('tree', { pick: 1 })}</li>` : '')
+    + (rows.length < all.length ? `<li class="none"><button type="button" class="btn alt" data-action="home-whole">${esc(t('home.whole', { n: all.length }))}</button></li>` : '');
 }
 
 export async function homePage() {
-  const [list, orders] = await Promise.all([api.listRestaurants({ location: 'all', sort: home.sort }), api.listMyOrders().catch(() => []), warmPet()]);
-  home.list = list;
+  const [list, orders] = await Promise.all([api.listRestaurants({ location: 'all', sort: home.sort === 'name' ? 'name' : 'wait' }), api.listMyOrders().catch(() => []), warmPet()]);
+  const taste = byTaste(list, orders);
+  home.eaten = taste.eaten;
+  home.list = home.sort === 'taste' ? taste.list : list;
   const active = orders.filter(U.isActive).sort(U.byStep);
   active.forEach(tellChange);
   U.noteOrders(active);
@@ -317,13 +329,18 @@ export async function homePage() {
     <div class="seek">
       <label class="find">${U.icon('find')}<span class="visually-hidden">${esc(t('home.search_ph'))}</span>
         <input id="home-q" type="search" data-input="home-search" value="${esc(home.q)}" placeholder="${esc(t('home.search_ph'))}" autocomplete="off"></label>
-      ${U.select({ id: 'home-sort', label: t('home.sort'), input: 'home-sort', options: [['wait', 'home.fastest'], ['name', 'home.by_name']].map(([v, key]) => `<option value="${v}"${v === home.sort ? ' selected' : ''}>${esc(t(key))}</option>`).join('') })}
+      ${U.select({ id: 'home-sort', label: t('home.sort'), input: 'home-sort', options: [['taste', 'home.by_taste'], ['wait', 'home.fastest'], ['name', 'home.by_name']].map(([v, key]) => `<option value="${v}"${v === home.sort ? ' selected' : ''}>${esc(t(key))}</option>`).join('') })}
     </div>
     <div class="tabs" role="group" aria-label="${esc(t('home.area'))}">${LOCATIONS.map(([k, key]) => `<button type="button" data-action="home-location" data-loc="${k}" aria-pressed="${home.location === k}">${esc(t(key))}</button>`).join('')}</div>
+    <div class="tabs kinds" role="group" aria-label="${esc(t('home.kind'))}">${['all', ...KINDS].map((k) => `<button type="button" data-action="home-kind" data-kind="${k}" aria-pressed="${home.kind === k}">${esc(t(`home.kind_${k}`))}</button>`).join('')}</div>
     <ul class="street" id="street">${streetHtml()}</ul>
     <p class="fine">${esc(t('prices.note'))}</p>`, { bottom: U.cartBar() + U.tabs('home') });
 }
-actions['home-location'] = (d) => { home.location = d.loc; rerender(); };
+actions['home-location'] = (d) => { home.location = d.loc; home.whole = false; rerender(); };
+actions['home-kind'] = (d) => { home.kind = d.kind; home.whole = false; rerender(); };
+actions['home-whole'] = () => { home.whole = true; rerender(); };
+// 對話裡的「看全部」
+actions['all-stalls'] = () => { Object.assign(home, { location: 'all', kind: 'all', q: '', whole: true }); navigate('home'); };
 inputs['home-sort'] = (el) => { home.sort = el.value; rerender(); };
 let searchTimer;
 inputs['home-search'] = (el) => {

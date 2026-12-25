@@ -72,6 +72,7 @@ export async function chatPage() {
   const [orders] = await Promise.all([api.listMyOrders().catch(() => []), loadPayMethods(), loadFor(chat.messages).catch(console.error)]);
   U.noteOrders([]);
   orders.forEach(keepOrder);
+  chat.past = orders;
   tellNews();
   chat.lastOrder = orders.find((o) => o.status !== 'cancelled' && !unpaid(o) && !o.group_code) ?? null;
   poll(watch, 6000);

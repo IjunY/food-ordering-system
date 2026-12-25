@@ -178,9 +178,12 @@ a.say:hover::before, a.say:hover::after { background: var(--room); }
 .find input::-webkit-search-cancel-button { display: none; }
 .tabs { display: flex; gap: 4px; padding: 14px 16px 0; }
 .tabs button { flex: 1; min-height: 44px; padding: 0 4px; font-size: 15px; font-weight: 600; text-align: center; border-bottom: 3px solid transparent; }
+.tabs.kinds button { flex: 1 1 auto; white-space: nowrap; }
 .tabs button:hover { border-color: var(--grass-dk); }
 .tabs [aria-pressed=true] { border-color: var(--ink); font-weight: 700; }
 .street { isolation: isolate; overflow-x: clip; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; padding: 14px var(--gut) 20px; }
+.street > .none .btn { width: 100%; }
+.street > .yours { padding: 0; font-size: 14px; text-align: start; }
 .street > li:not(.none) { position: relative; display: flex; flex-direction: column; }
 .street > li:not(.none)::before { content: ""; position: absolute; z-index: -1; inset: 114px -20px auto; height: 51px; background: linear-gradient(#B99B62 3px, #EBD9AE 3px 27px, #D8C08C 27px 30px, #EBD9AE 30px); }
 .shop { position: relative; flex: 1; display: flex; flex-direction: column; }

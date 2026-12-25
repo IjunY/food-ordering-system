@@ -1456,6 +1456,8 @@ Object.assign(DICT.zh, {
   'home.sort': '排序', 'home.fastest': '最快', 'home.by_name': '店名', 'home.area': '區域',
   'home.no_match': '找不到符合的攤位或餐點，換個關鍵字或區域。',
   'home.tag': '{n} 件',
+  'home.by_taste': '推薦', 'home.yours': '你常點的排在前面', 'home.whole': '看全部 {n} 家',
+  'home.kind': '種類', 'home.kind_all': '全部', 'home.kind_rice': '飯', 'home.kind_noodle': '麵', 'home.kind_light': '早午餐', 'home.kind_hot': '鍋物', 'home.kind_drink': '飲料',
 
   'stall.scene': '{name}站在{stall}前面，{wait}',
   'stall.closed': '休息中，可以先看菜單', 'stall.paused': '暫停接單，可以先看菜單',
@@ -1558,6 +1560,8 @@ Object.assign(DICT.en, {
   'home.sort': 'Sort by', 'home.fastest': 'Fastest', 'home.by_name': 'Name', 'home.area': 'Area',
   'home.no_match': 'No stalls or dishes match. Try another word or area.',
   'home.tag': '{n} in cart',
+  'home.by_taste': 'For you', 'home.yours': 'Your usual stalls come first', 'home.whole': 'See all {n} stalls',
+  'home.kind': 'Kind of food', 'home.kind_all': 'All', 'home.kind_rice': 'Rice', 'home.kind_noodle': 'Noodles', 'home.kind_light': 'Brunch', 'home.kind_hot': 'Hotpot', 'home.kind_drink': 'Drinks',
 
   'stall.scene': '{name} in front of {stall}, {wait}',
   'stall.closed': 'Closed, but you can browse', 'stall.paused': 'Not taking orders right now',

@@ -5,6 +5,7 @@
 //       到店付款只是在訂單上註記，店家看板會顯示「未付款・到店付款」。
 // 還在前端的只有等候時間：用後端給的排隊數（queue_count）和品項的備餐時間估
 // 後端回傳的文字都是 {zh, en}，這裡依目前語言換成字串；店家要編輯兩種語言的欄位另外放在 edit 裡。
+import { kindsOf } from '../taste.js';
 import { both, getLang, problem, t } from '../i18n.js';
 import { session } from '../store.js';
 import { shrinkImage } from '../image.js';
@@ -114,6 +115,7 @@ function toRestaurant(v, items = []) {
     allow_cash_on_pickup: true, allow_scheduled_pickup: v.allow_scheduled_pickup, pickup_hours: v.pickup_hours || [],
     // 店家設定頁編輯用（兩種語言）
     edit: { name: v.name, location: v.location, description: v.description, opening_hours: v.opening_hours, area: v.area },
+    kinds: kindsOf(v.name.zh, items.map((i) => ({ name: i.item_name.zh, category: i.category.zh }))),
     // 首頁搜尋用：店名和品項名稱，中英文都比對（js/pages/customer.js 的 matchStall）
     search: {
       names: [v.name.zh, v.name.en],
