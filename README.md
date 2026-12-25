@@ -118,7 +118,7 @@ into a database that already has other vendors:
 - A vendor that is not accepting orders (`is_accepting_orders = false`) cannot
   receive new orders (409).
 - The app shows vendors, menus, add-ons and orders from the database only.
-  `frontend/js/mock/data.js` is a separate copy used for the first-login
+  `frontend/js/mock/data.json` is a separate copy used for the first-login
   tutorial (practice orders never reach the database) and for opening the
   frontend without a backend.
 - Each vendor has an `area` (`fengyun`, `shuimu`, `snack` or `other`; the home
