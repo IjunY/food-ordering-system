@@ -5,6 +5,7 @@ import { USE_MOCK } from './api.js';
 import { resetMockDb, login } from './mock/api.js';
 import * as P from './pages/customer.js';
 import * as A from './pages/admin.js';
+import * as G from './pages/group.js';
 import './tour.js'; // 使用教學：登入後第一次使用時帶一遍
 
 // 路由表：畫面編號對應 Figma
@@ -22,6 +23,7 @@ addRoute('paid-:oid', P.paidPage);                          // C07
 addRoute('order-:oid', P.orderStatusPage);                 // C08 / C09
 addRoute('orders', P.ordersPage);                           // C10
 addRoute('profile', P.profilePage);                         // C11
+addRoute('group-:code', G.groupPage);                       // 團購（多人分帳）
 addRoute('admin-orders', A.adminBoard, { staff: true });    // A01
 addRoute('admin-menu', A.adminMenu, { staff: true });       // A02 / A03
 addRoute('admin-settings', A.adminSettings, { staff: true });// A04

@@ -21,6 +21,19 @@ def get(session: Session, order_id: int, for_update: bool = False) -> Order | No
     return session.scalar(query)
 
 
+def get_by_key(session: Session, user_id: int, key: str) -> Order | None:
+    """The order this account placed with this Idempotency-Key, unless it was cancelled."""
+    return session.scalar(
+        select(Order)
+        .where(
+            Order.user_id == user_id,
+            Order.idempotency_key == key,
+            Order.status != OrderStatus.CANCELLED,
+        )
+        .options(selectinload(Order.items))
+    )
+
+
 def list_orders(
     session: Session,
     user_id: int | None = None,

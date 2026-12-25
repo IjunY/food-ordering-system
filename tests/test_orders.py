@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.auth.states import UserRole
 from app.core.errors import BadRequestError
+from app.orders import repo
 from app.orders.models import Order
 from app.orders.pickup import check_pickup_time
 
@@ -119,6 +120,103 @@ def test_customer_places_an_order(
         ({"zh": "水餃", "en": "Dumplings"}, 1, 60, 60),
     ]
     assert order["created_at"]
+
+
+# ---------- the same order sent twice (Idempotency-Key) ----------
+KEY = {"Idempotency-Key": "0123456789abcdef0123456789abcdef"}
+
+
+def my_orders(client: TestClient, headers: dict[str, str]) -> list[int]:
+    return [
+        order["id"]
+        for order in client.get("/api/orders?mine=true", headers=headers).json()
+    ]
+
+
+def test_trying_again_returns_the_same_order(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    headers = {**customer, **KEY}
+    first = place(client, headers, (menu["noodles"], 2), (menu["dumplings"], 1))
+
+    # Sold out in the meantime: the order was already placed, so say so
+    path = f"/api/menu-items/{menu['noodles']}"
+    sold_out = client.patch(path, json={"is_available": False}, headers=staff)
+    assert sold_out.status_code == 200
+    again = place(client, headers, (menu["dumplings"], 1), (menu["noodles"], 2))
+
+    assert again == first
+    assert my_orders(client, customer) == [first["id"]]
+
+
+def test_two_tries_at_the_same_moment_make_one_order(
+    client: TestClient,
+    customer: dict[str, str],
+    menu: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = {**customer, **KEY}
+    first = place(client, headers, (menu["noodles"], 1))
+
+    # The second try looks before the first one is saved, so only the database can tell
+    look_up = repo.get_by_key
+    results = iter([lambda *_: None, look_up])
+    monkeypatch.setattr(repo, "get_by_key", lambda *args: next(results)(*args))
+    assert place(client, headers, (menu["noodles"], 1))["id"] == first["id"]
+    assert my_orders(client, customer) == [first["id"]]
+
+
+def test_a_key_belongs_to_one_order_of_one_account(
+    client: TestClient,
+    customer: dict[str, str],
+    auth_headers: Headers,
+    menu: dict[str, int],
+) -> None:
+    first = place(client, {**customer, **KEY}, (menu["noodles"], 1))
+
+    other = {**customer, "Idempotency-Key": "another-key-another-key"}
+    assert place(client, other, (menu["noodles"], 1))["id"] != first["id"]
+    someone_else = {**auth_headers("990000002"), **KEY}
+    assert place(client, someone_else, (menu["noodles"], 1))["id"] != first["id"]
+    # Without a key every request is a new order, as before
+    assert place(client, customer, (menu["noodles"], 1))["id"] != first["id"]
+
+    for items, pickup_time in (
+        ([{"item_id": menu["noodles"], "quantity": 2}], None),
+        ([{"item_id": menu["noodles"], "quantity": 1, "note": "no onion"}], None),
+        ([{"item_id": menu["noodles"], "quantity": 1}], "2030-01-01T12:00:00+08:00"),
+    ):
+        response = client.post(
+            "/api/orders",
+            json={"items": items, "pickup_time": pickup_time},
+            headers={**customer, **KEY},
+        )
+        assert response.status_code == 409, response.text
+
+
+def test_the_key_of_a_cancelled_order_can_be_used_again(
+    client: TestClient, customer: dict[str, str], menu: dict[str, int]
+) -> None:
+    headers = {**customer, **KEY}
+    first = place(client, headers, (menu["noodles"], 1))
+    cancelled = client.post(f"/api/orders/{first['id']}/cancel", headers=customer)
+    assert cancelled.status_code == 200
+
+    assert place(client, headers, (menu["noodles"], 1))["id"] != first["id"]
+
+
+def test_a_short_key_is_refused(
+    client: TestClient, customer: dict[str, str], menu: dict[str, int]
+) -> None:
+    response = client.post(
+        "/api/orders",
+        json={"items": [{"item_id": menu["noodles"], "quantity": 1}]},
+        headers={**customer, "Idempotency-Key": "1"},
+    )
+    assert response.status_code == 422
 
 
 def test_same_item_listed_twice_is_merged(

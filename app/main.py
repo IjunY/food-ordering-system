@@ -12,10 +12,12 @@ from app.admin.router import router as admin_router
 from app.auth.router import router as auth_router
 from app.core.cache import Cache, get_redis
 from app.core.config import Settings, get_settings
+from app.core.counter import Counter
 from app.core.db import DB_CONNECTIONS, get_engine
 from app.core.errors import AppError
 from app.core.metrics import MetricsMiddleware
 from app.core.metrics import router as metrics_router
+from app.groups.router import router as groups_router
 from app.menu.router import router as menu_router
 from app.orders.router import router as orders_router
 from app.payments.router import router as payments_router
@@ -52,13 +54,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # Turns to use the database, one per connection (app.core.db.get_db_slot)
     app.state.db_slots = asyncio.Semaphore(DB_CONNECTIONS)
-    # Shared by all copies of the app (app/menu/cache.py)
-    app.state.menu_cache = Cache(get_redis(settings), "menu")
+    # In Redis, shared by all copies of the app (app/menu/cache.py, app/auth/limits.py)
+    redis = get_redis(settings)
+    app.state.menu_cache = Cache(redis, "menu")
+    app.state.counter = Counter(redis)
 
     # Errors raised by the service layer -> {"detail": "..."} with the matching status code
     @app.exception_handler(AppError)
     def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
-        headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+        headers = {}
+        if exc.status_code == 401:
+            headers["WWW-Authenticate"] = "Bearer"
+        if exc.retry_after is not None:
+            headers["Retry-After"] = str(exc.retry_after)
         return JSONResponse(
             status_code=exc.status_code, content={"detail": exc.detail}, headers=headers
         )
@@ -70,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix="/api")
     app.include_router(menu_router, prefix="/api")
     app.include_router(orders_router, prefix="/api")
+    app.include_router(groups_router, prefix="/api")
     app.include_router(payments_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(uploads_router, prefix="/api")

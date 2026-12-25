@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, pool
 
 import app.admin.models
 import app.auth.models
+import app.groups.models
 import app.menu.models
 import app.orders.models
 import app.payments.models  # noqa F401
