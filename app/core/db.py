@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.errors import ServiceUnavailableError
+from app.core.metrics import DB_TURNS_IN_USE, DB_WAIT_SECONDS
 
 # Database connections each running copy of the app may open, and so also how many
 # requests may use the database at the same time (see get_db_slot). All copies
@@ -66,12 +67,14 @@ async def get_db_slot(request: Request) -> AsyncIterator[None]:
     """
     slots: asyncio.Semaphore = request.app.state.db_slots
     try:
-        async with asyncio.timeout(SLOT_WAIT_SECONDS):
-            await slots.acquire()
+        with DB_WAIT_SECONDS.time():
+            async with asyncio.timeout(SLOT_WAIT_SECONDS):
+                await slots.acquire()
     except TimeoutError as exc:
         raise ServiceUnavailableError("The server is busy. Please try again.") from exc
     try:
-        yield
+        with DB_TURNS_IN_USE.track_inprogress():
+            yield
     finally:
         slots.release()
 

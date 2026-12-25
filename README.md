@@ -50,6 +50,24 @@ browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
 - `nginx.conf` is the load balancer's configuration. After changing it:
   `docker compose restart proxy`.
 
+### Monitoring
+
+To see how the app is doing (response times, errors, waiting for the database, CPU of
+each copy, how often the cache helps), start Prometheus and Grafana next to it:
+
+```bash
+docker compose --profile monitoring up -d
+```
+
+Then open http://localhost:3000. No sign-in; only this computer can open it.
+
+- Every copy counts for itself and shows its numbers at `/metrics`
+  (`app/core/metrics.py`). Prometheus reads them every 5 seconds and keeps 15 days;
+  nginx does not let visitors open that page.
+- The dashboard is `monitoring/grafana/dashboards/app.json`. Change the file and
+  Grafana shows it within seconds.
+- To stop only these two: `docker compose --profile monitoring stop prometheus grafana`.
+
 ### Without Docker
 
 Needs `DATABASE_URL` set, e.g. in `.env`:

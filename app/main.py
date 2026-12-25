@@ -15,6 +15,8 @@ from app.core.config import Settings, get_settings
 from app.core.counter import Counter
 from app.core.db import DB_CONNECTIONS, get_engine
 from app.core.errors import AppError
+from app.core.metrics import MetricsMiddleware
+from app.core.metrics import router as metrics_router
 from app.groups.router import router as groups_router
 from app.menu.router import router as menu_router
 from app.orders.router import router as orders_router
@@ -69,7 +71,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=exc.status_code, content={"detail": exc.detail}, headers=headers
         )
 
-    # Every endpoint lives under /api
+    app.add_middleware(MetricsMiddleware)
+    app.include_router(metrics_router)
+
+    # Every other endpoint lives under /api
     app.include_router(auth_router, prefix="/api")
     app.include_router(menu_router, prefix="/api")
     app.include_router(orders_router, prefix="/api")
