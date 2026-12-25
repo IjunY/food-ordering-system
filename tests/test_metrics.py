@@ -32,7 +32,9 @@ def test_requests_are_counted_by_endpoint_not_by_address(client: TestClient) -> 
     assert requests("GET", "files", 404) == files + 1
     page = client.get("/metrics").text
     assert f'route="{route}",status="404"' in page
-    assert "999999999" not in page
+    # With the path: the number alone can also be part of a measured time, such as
+    # 50.269999999999996 seconds
+    assert "/api/vendors/999999999" not in page
     assert "no-such-thing" not in page
 
 
