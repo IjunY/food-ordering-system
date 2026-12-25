@@ -1,7 +1,7 @@
 """orders remember the key they were placed with, so a repeated request makes one order
 
 Revision ID: 8d2f6b1c4e07
-Revises: 5c8e1f7a3b92
+Revises: e9dbc3e74d8a
 Create Date: 2026-12-25 12:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "8d2f6b1c4e07"
-down_revision: str | Sequence[str] | None = "5c8e1f7a3b92"
+down_revision: str | Sequence[str] | None = "e9dbc3e74d8a"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

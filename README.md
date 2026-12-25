@@ -110,6 +110,13 @@ into a database that already has other vendors:
   the menu and can filter a vendor's menu by them. An empty list means nothing
   is marked, not that the item is free of allergens. Re-running the seed keeps
   the tags.
+- Group orders (`/api/groups`, `frontend/js/pages/group.js`): a student starts a
+  group at a stall and shares its 6-character code or link; friends join with it
+  and each add their own food. The host checks out once, which places one ordinary
+  order in the host's name with every line marked with the member it is for
+  (`order_items.for_name`, shown on the vendor's board). The group page then shows
+  what each member owes the host, and the host can tick who has paid back. Paying
+  each other back happens outside the app. Up to 12 people per group.
 - "Reorder" on a past order adds its items to the cart again with today's
   prices and options and the original notes; items that are sold out or gone
   are skipped and the customer is told which ones.

@@ -43,6 +43,8 @@ class OrderItemRead(BaseModel):
     # The add-ons as one line of text per language ("Less rice, No cutlery"); None without add-ons
     options_label: dict[str, str] | None
     note: str
+    # Group orders: which member the line is for (None on an ordinary order)
+    for_name: str | None = None
 
 
 class OrderRead(BaseModel):
@@ -66,3 +68,5 @@ class OrderRead(BaseModel):
     accepted_at: datetime | None
     ready_at: datetime | None
     picked_up_at: datetime | None
+    # The group order this came from (app/groups), so its members can find it
+    group_code: str | None = None

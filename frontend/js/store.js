@@ -93,3 +93,11 @@ export const cart = {
 const linesOf = (c) => c?.items ?? c?.stores?.flatMap((s) => s.items) ?? [];
 export const cartCount = (c) => linesOf(c).reduce((s, i) => s + i.qty, 0);
 export const cartTotal = (c) => linesOf(c).reduce((s, i) => s + i.qty * i.unit_price, 0);
+
+// 正在幫哪個團購點餐：{ code, rid }。設定時，那家攤位的菜單和品項頁會把東西加到團購（不是購物車）
+export const groupMode = {
+  get: () => read('group_mode', null),
+  set: (g) => write('group_mode', g),
+  clear: () => remove('group_mode'),
+  at: (rid) => { const g = read('group_mode', null); return g && String(g.rid) === String(rid) ? g : null; },
+};

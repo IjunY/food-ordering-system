@@ -1,13 +1,14 @@
 // 顧客端畫面 C01–C11＋註冊頁（紫色取餐券版）
 import { api, USE_MOCK } from '../api.js';
 import { t, setLang } from '../i18n.js';
-import { session, cart, cartCount, cartTotal, homeOf } from '../store.js';
+import { session, cart, cartCount, cartTotal, homeOf, groupMode } from '../store.js';
 import { actions, forms, inputs, navigate, rerender, refresh, poll, toast, announce, openModal, closeModal } from '../router.js';
 import { icon } from '../icons.js';
 import * as C from '../components.js';
 import { maybeStartTour } from '../tour.js';
 import { pickupSlots, slotAllowed, hoursText } from '../pickup.js';
 import * as D from '../diet.js';
+import { addToGroup, groupBanner, groupsSection } from './group.js';
 
 const { esc, money, unit, hhmm } = C;
 const phone = (inner) => `<div class="phone">${inner}</div>`;
@@ -37,7 +38,7 @@ const miniPass = (o) => {
 };
 
 // 共用動作
-actions.back = () => (history.length > 1 ? history.back() : navigate('home'));
+actions.back = (d) => navigate(d.to || 'home');
 actions.go = (d) => navigate(d.to);
 actions['set-lang'] = (d) => { setLang(d.lang); rerender(); };
 actions.logout = () => { session.clear(); cart.clear(); C.navState.activeOrders = 0; navigate('login'); };
@@ -396,7 +397,9 @@ export async function restaurantPage({ rid }) {
   // 購物車裡這家的品項（別家的不影響這頁）
   const mine = cart.store(rid)?.items ?? [];
   const inCart = (id) => mine.filter((i) => i.menu_item_id === id).reduce((s, i) => s + i.qty, 0);
-  const quickQty = (i) => mine.find(isDefaultLine(i))?.qty ?? 0;
+  // 正在幫團購點這家：卡片不直接加購物車（點進品項頁加到團購），底下的按鈕回團購
+  const gm = groupMode.at(rid);
+  const quickQty = (i) => (gm ? null : mine.find(isDefaultLine(i))?.qty ?? 0);
   menuCache[rid] = { r, items: menu.categories.flatMap((x) => x.items) };
   const closedText = r.is_open ? t('restaurant.paused') : t('restaurant.closed_now', { hours: r.opening_hours_label });
   if (canOrder) {
@@ -405,7 +408,7 @@ export async function restaurantPage({ rid }) {
       if (el) el.textContent = waitText(await api.getWaitEstimate(rid));
     }, 30000);
   }
-  return phone(`${C.TopBar({ title: r.name, back: true })}
+  return phone(`${C.TopBar({ title: r.name, back: 'home' })}
     <main class="main" style="--sc:${C.tint(r.id)}">
       <section class="hero${canOrder ? '' : ' closed'}">
         ${C.Photo({ url: r.cover_image_url, alt: r.name, kind: 'cover' })}
@@ -421,13 +424,17 @@ export async function restaurantPage({ rid }) {
         </div>
       </section>
       ${canOrder ? '' : C.Note({ text: closedText })}
+      ${gm ? groupBanner(gm) : canOrder && session.get()?.user?.role === 'customer' ? groupStart(rid) : ''}
       ${tagged ? dietBar(f, filtering ? { shown: items.length, total: all.length } : null) : ''}
       ${C.Tabs(menu.categories.map((x) => ({ name: x.name, selected: x.id === cat, action: 'menu-category', data: { rid, cat: x.id } })), { sticky: true, label: t('a11y.menu_categories') })}
       <h2 class="visually-hidden">${esc(menu.categories.find((c) => c.id === cat)?.name ?? '')}</h2>
       <ul class="igrid">${items.map((i) => C.ItemCard(i, rid, { inCart: inCart(i.id), canOrder, quickQty: quickQty(i) })).join('') || `<li class="empty">${esc(t(all.length ? 'diet.f.none' : 'menu.empty'))}</li>`}</ul>
     </main>
-    ${mine.length ? `<div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label: `${t('menu.checkout')} · ${t('cart.count', { n: cartCount({ items: mine }) })}`, figure: money(cartTotal({ items: mine })), href: 'cart' })}</div>` : ''}`);
+    ${gm ? `<div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label: t('group.back_to_group'), href: `group-${gm.code}` })}</div>`
+      : mine.length ? `<div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label: `${t('menu.checkout')} · ${t('cart.count', { n: cartCount({ items: mine }) })}`, figure: money(cartTotal({ items: mine })), href: 'cart' })}</div>` : ''}`);
 }
+// 「跟朋友一起點」：開一個團購，代碼傳給朋友
+const groupStart = (rid) => `<div class="gstart"><span>${esc(t('group.start_hint'))}</span>${C.Button({ label: t('group.start'), size: 'sm', action: 'group-start', data: { rid } })}</div>`;
 // 菜單上方的飲食篩選列：按鈕打開篩選對話框；有篩選時顯示條件和「清除」
 function dietBar(f, count) {
   const on = D.filterOn(f);
@@ -543,7 +550,7 @@ function unitPrice(item, d) {
 
 export async function itemPage({ rid, iid }) {
   const { r, item } = await loadItem(rid, iid);
-  if (!item) return phone(`${C.TopBar({ title: t('item.title'), back: true })}<main class="main"><p class="empty">${esc(t('common.not_found'))}</p></main>`);
+  if (!item) return phone(`${C.TopBar({ title: t('item.title'), back: `r-${rid}` })}<main class="main"><p class="empty">${esc(t('common.not_found'))}</p></main>`);
   const key = `${rid}/${iid}`;
   const d = draftFor(key, item);
   const sold = item.is_sold_out || !item.is_available;
@@ -555,9 +562,11 @@ export async function itemPage({ rid, iid }) {
       ${g.choices.map((c) => C.Choice({ label: c.label, aside: c.price_delta ? `+${unit(c.price_delta)}` : '', selected: d.sel[g.id].includes(c.id), multi: !g.required, action: 'pick-option', data: { key, group: g.id, choice: c.id, max: g.max_select, required: g.required ? 1 : 0 }, disabled: !canOrder })).join('')}
       </div>
     </fieldset>`).join('');
-  const label = sold ? t('menu.sold_out') : open ? t('item.add') : t(r.is_open ? 'restaurant.paused' : 'wait.closed');
-  return phone(`${C.TopBar({ title: item.name, back: true })}
+  const gm = groupMode.at(rid);
+  const label = sold ? t('menu.sold_out') : open ? t(gm ? 'group.add_to_group' : 'item.add') : t(r.is_open ? 'restaurant.paused' : 'wait.closed');
+  return phone(`${C.TopBar({ title: item.name, back: `r-${rid}` })}
     <main class="main itempage" style="--sc:${C.tint(r.id)}">
+      ${gm ? groupBanner(gm) : ''}
       <div class="himg">${C.Photo({ url: item.image_url, alt: item.name, kind: 'hero' })}${sold ? `<span class="sold sold--big">${esc(t('menu.sold_out'))}</span>` : ''}</div>
       <section class="ihead">
         <h2>${esc(item.name)}</h2><span class="p">${unit(item.price)}</span>
@@ -613,6 +622,15 @@ actions['add-to-cart'] = async (d) => {
     option_ids: chosen.map((x) => x.id), options_label: C.optionsText(chosen.map((x) => x.label)),
     unit_price: unitPrice(item, draft), qty: draft.qty, note: draft.note.trim(),
   };
+  // 正在幫團購點：加到自己在團購裡的那幾行，不放購物車
+  const gm = groupMode.at(r.id);
+  if (gm) {
+    if (!(await addToGroup(gm, line))) return;
+    delete itemDraft[key];
+    toast(t('group.added', { name: item.name }));
+    navigate(`r-${r.id}`);
+    return;
+  }
   const items = [...(cart.store(r.id)?.items ?? [])];
   // 同品項、同規格、同備註的併成一行（菜單卡片加減的也是這一行）
   const same = items.find((l) => l.menu_item_id === line.menu_item_id && l.note === line.note && sameIds(l.option_ids, line.option_ids));
@@ -769,7 +787,7 @@ export async function payPage({ oid }) {
   const rest = await api.getRestaurant(o.restaurant_id);
   const list = methods.filter((m) => m.method !== 'cash_on_pickup' || rest.allow_cash_on_pickup);
   if (!list.some((m) => m.method === payState.method)) payState.method = list[0].method;
-  return phone(`${C.TopBar({ title: t('pay.title'), back: true })}
+  return phone(`${C.TopBar({ title: t('pay.title'), back: `order-${o.id}` })}
     <main class="main">
       <section class="due">
         <span class="lab">${esc(t('pay.amount_due'))}</span>
@@ -807,7 +825,7 @@ actions.pay = async (d, el) => {
 // ======================= 取餐券下半：明細（C07、C08 共用） =======================
 function passLines(o) {
   return `<div class="rule"></div><div class="lines">
-    ${o.items.map((i) => `<div><span>${esc(i.name)} × ${esc(i.qty)}${i.options_label ? `<small class="lopt">${esc(i.options_label)}</small>` : ''}</span><span class="num">${unit(i.subtotal ?? i.unit_price * i.qty)}</span></div>`).join('')}
+    ${o.items.map((i) => `<div><span>${i.for_name ? `<small class="lfor">${esc(i.for_name)}</small>` : ''}${esc(i.name)} × ${esc(i.qty)}${i.options_label ? `<small class="lopt">${esc(i.options_label)}</small>` : ''}</span><span class="num">${unit(i.subtotal ?? i.unit_price * i.qty)}</span></div>`).join('')}
     <div class="t"><span>${esc(t('cart.total'))}</span><span class="num">${money(o.total)}</span></div>
     <div class="pay"><span>${esc(t('order.payment'))}</span><span>${esc(C.paymentText(o))}</span></div>
   </div>`;
@@ -852,7 +870,7 @@ export async function orderStatusPage({ oid }) {
     : `<p class="msg">${esc(t('pass.show'))}</p><p class="upd">${esc(eta)}</p>`;
   const dock = unpaid ? C.Cta({ label: t('orders.pay_now'), href: `pay-${o.id}` })
     : o.status === 'cancelled' && o.restaurant_id ? C.Cta({ label: t('pass.back_to_stall'), href: `r-${o.restaurant_id}` }) : '';
-  return phone(`${C.TopBar({ title: o.restaurant_name, back: true })}
+  return phone(`${C.TopBar({ title: o.restaurant_name, back: 'orders' })}
     <main class="main">
       <div class="passwrap">
         ${C.Pass(o, { mode: 'full', extra: passLines(o), snapping })}
@@ -872,7 +890,7 @@ export async function ordersPage() {
   if (active.length) poll(idleRerender, 5000);
   if (!orders.length) {
     return phone(`${C.TopBar({ title: t('nav.orders') })}
-      <main class="main"><div class="empty">${esc(t('orders.empty'))}<br><a class="textlink" href="#home">${esc(t('cart.browse'))}</a></div></main>
+      <main class="main"><div class="empty">${esc(t('orders.empty'))}<br><a class="textlink" href="#home">${esc(t('cart.browse'))}</a></div>${await groupsSection()}</main>
       ${C.BottomNav({ active: 'orders' })}`);
   }
   const hist = (o) => `<li class="hist">
@@ -889,6 +907,7 @@ export async function ordersPage() {
       ${active.length ? `<div class="stack">${active.map(miniPass).join('')}</div>` : `<p class="quiet">${esc(t('orders.none_active'))}</p>`}
       <div class="sec"><h2>${esc(t('orders.past'))}</h2>${past.length ? `<span class="aside num">${past.length}</span>` : ''}</div>
       ${past.length ? `<ul class="histlist">${past.map(hist).join('')}</ul>` : `<p class="quiet">${esc(t('orders.none_past'))}</p>`}
+      ${await groupsSection()}
     </main>
     ${C.BottomNav({ active: 'orders' })}`);
 }
