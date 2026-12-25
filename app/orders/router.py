@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Header, Query, status
 
 from app.auth.dependencies import CurrentUser, DbSession, StaffUser
 from app.orders import service
@@ -12,8 +12,18 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 
 
 @router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
-def create_order(data: OrderCreate, session: DbSession, user: CurrentUser) -> OrderRead:
-    order = service.create_order(session, user, data)
+def create_order(
+    data: OrderCreate,
+    session: DbSession,
+    user: CurrentUser,
+    idempotency_key: Annotated[
+        str | None, Header(pattern=r"^[A-Za-z0-9_-]{16,64}$")
+    ] = None,
+) -> OrderRead:
+    """Places an order. Send a random Idempotency-Key header, and the same one when
+    trying again: if the first try did arrive, its order comes back instead of a
+    second one being made."""
+    order = service.create_order(session, user, data, idempotency_key)
     return service.to_read(session, [order])[0]
 
 

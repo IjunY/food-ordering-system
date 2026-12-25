@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
@@ -82,30 +83,88 @@ def pick_options(
     return options
 
 
-def create_order(session: Session, user: User, data: OrderCreate) -> Order:
-    order = place_order(
-        session, user, [(line, None) for line in data.items], data.pickup_time
-    )
-    session.commit()
+# What an order asks for: each line with the group member it is for (None on an
+# ordinary order)
+LinesIn = Sequence[tuple[OrderItemCreate, str | None]]
+
+
+def _add_up(
+    lines_in: LinesIn,
+) -> dict[tuple[int, tuple[str, ...], str, str | None], int]:
+    """Quantities by item, add-ons, note and member: the same thing listed twice for the
+    same person becomes one line."""
+    quantities: dict[tuple[int, tuple[str, ...], str, str | None], int] = {}
+    for line, for_name in lines_in:
+        key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note, for_name)
+        quantities[key] = quantities.get(key, 0) + line.quantity
+    return quantities
+
+
+def _already_placed(
+    session: Session,
+    user_id: int,
+    key: str,
+    lines_in: LinesIn,
+    requested_pickup: datetime | None,
+) -> Order | None:
+    """The order an earlier try with this Idempotency-Key made, if it got through."""
+    order = repo.get_by_key(session, user_id, key)
+    if order is None:
+        return None
+    placed = {
+        (
+            item.item_id,
+            tuple(sorted(o["id"] for o in item.options)),
+            item.note,
+            item.for_name,
+        ): item.quantity
+        for item in order.items
+    }
+    if placed != _add_up(lines_in) or order.pickup_time != requested_pickup:
+        # A client that reuses keys by mistake. Answering with the earlier order would
+        # look like the new one was placed.
+        raise ConflictError("This Idempotency-Key was used for a different order")
+    return order
+
+
+def create_order(
+    session: Session, user: User, data: OrderCreate, key: str | None = None
+) -> Order:
+    """Places an order. With a key (Idempotency-Key), trying again returns the order
+    the first try made."""
+    lines_in: LinesIn = [(line, None) for line in data.items]
+    user_id = user.id
+    if key is not None:
+        # Before the checks in place_order: a dish that sold out since the first try must
+        # not hide that the order was placed
+        placed = _already_placed(session, user_id, key, lines_in, data.pickup_time)
+        if placed is not None:
+            return placed
+    try:
+        order = place_order(session, user, lines_in, data.pickup_time, key)
+        session.commit()
+    except IntegrityError:
+        # Both tries arrived at the same moment, so neither saw the other above. The
+        # unique index let one through; return that one.
+        session.rollback()
+        if key is None:
+            raise
+        placed = _already_placed(session, user_id, key, lines_in, data.pickup_time)
+        if placed is None:
+            raise
+        return placed
     return order
 
 
 def place_order(
     session: Session,
     user: User,
-    lines_in: Sequence[tuple[OrderItemCreate, str | None]],
+    lines_in: LinesIn,
     requested_pickup: datetime | None,
+    key: str | None = None,
 ) -> Order:
-    """Checks the lines against the menu and adds the order, without committing.
-
-    Each line comes with the group member it is for (None on an ordinary order).
-    """
-    # The same item with the same add-ons and note, listed twice (for the same
-    # person), becomes one line with the quantities added up
-    quantities: dict[tuple[int, tuple[str, ...], str, str | None], int] = {}
-    for line, for_name in lines_in:
-        key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note, for_name)
-        quantities[key] = quantities.get(key, 0) + line.quantity
+    """Checks the lines against the menu and adds the order, without committing."""
+    quantities = _add_up(lines_in)
 
     item_ids = {item_id for item_id, _, _, _ in quantities}
     menu_items = {m.id: m for m in menu_repo.get_many(session, item_ids)}
@@ -151,6 +210,7 @@ def place_order(
         vendor_id=vendor_id,
         items=lines,
         pickup_time=pickup_time,
+        idempotency_key=key,
     )
     return repo.add(session, order)
 

@@ -28,6 +28,15 @@ class Order(Base):
         # A vendor's order board, newest first, a page at a time: reads just that page
         # instead of sorting all the vendor's orders on every refresh
         Index("ix_orders_vendor_id_created_at", "vendor_id", "created_at", "id"),
+        # The same "place order" sent twice makes one order (service.create_order).
+        # Cancelled orders do not count, so the same cart can be ordered again.
+        Index(
+            "uq_orders_user_id_idempotency_key",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("status <> 'CANCELLED'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -66,6 +75,9 @@ class Order(Base):
     picked_up_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
     )
+
+    # The Idempotency-Key header this order was placed with; None without one
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), default=None)
 
     # Link between OrderItem.order
     # back_populates: adding an OrderItem to a list also makes the item belong to the order

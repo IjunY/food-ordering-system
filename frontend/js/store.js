@@ -73,6 +73,21 @@ export const cart = {
     cart.set(c);
   },
   clearStore: (rid) => cart.set({ stores: cart.get().stores.filter((s) => s.restaurant_id !== rid) }),
+  // 送出這家訂單時附的識別碼（後端的 Idempotency-Key）。送出後沒收到回應、再按一次時要用同一個，
+  // 後端才知道是同一張單，不會變成兩張。存在這家的那一組裡：改了品項（setStore）或付款後清掉
+  // （clearStore），識別碼就跟著不見，下次是新的一張單。pickup＝取餐時間，改了也算新的一張；
+  // 超過 10 分鐘的不再用（那是之後又點一次，不是重試）
+  orderKey(rid, pickup) {
+    const c = cart.get();
+    const g = c.stores.find((s) => s.restaurant_id === rid);
+    if (g.sent?.pickup !== pickup || Date.now() - g.sent.at > 10 * 60000) {
+      // 不用 crypto.randomUUID：用 http 加區網 IP 開（示範）時瀏覽器不提供
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      g.sent = { key: [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(''), pickup, at: Date.now() };
+      cart.set(c);
+    }
+    return g.sent.key;
+  },
 };
 // 傳整台購物車（{ stores }）或某一家的那一組（{ items }）都可以
 const linesOf = (c) => c?.items ?? c?.stores?.flatMap((s) => s.items) ?? [];

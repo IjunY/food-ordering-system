@@ -204,6 +204,13 @@ An order can book a pickup time: send `pickup_time` (with a timezone) in
 (`app/orders/pickup.py`). Orders return `pickup_time` (null = as soon as
 possible), so the vendor's board shows it.
 
+`POST /api/orders` takes an optional `Idempotency-Key` header (16-64 random
+letters and digits). When the answer gets lost and the customer taps "place
+order" again, the app sends the same key, and the backend returns the order the
+first try made instead of making a second one. The key is new once the cart or
+pickup time changes, after paying, or after 10 minutes (`cart.orderKey` in
+`frontend/js/store.js`). A cancelled order's key can be used again.
+
 ## Looking at the database
 
 The database runs in the `db` container (Postgres, user/database from `.env`).
