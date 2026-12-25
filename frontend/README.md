@@ -7,7 +7,7 @@
 | 頁面 | 樣子 | 樣式 | 設計規則 |
 |---|---|---|---|
 | 學生端、登入和密碼頁 | 像素風的清大校園，有熊貓 | `css/student.css` | 根目錄 `DESIGN.md` |
-| 店家、平台後台 | 紫色取餐券（還沒重做） | `css/tokens.css`、`base.css`、`app.css` | 根目錄 `DESIGN-vendor.md` |
+| 店家、平台後台 | 和學生端同一組顏色，版面是一般後台 | `css/tokens.css`、`base.css`、`app.css` | 根目錄 `DESIGN-vendor.md` |
 
 ## 怎麼打開
 
@@ -84,10 +84,10 @@ python -m http.server 5174 -d frontend
 - 每個狀態改變都有熊貓的動作；系統設定「減少動態效果」時全部靜止
 - 新增學生頁：用 `js/parts.js` 的零件（`U.page`、`U.head`、`U.scene`、`U.field`…），路由加在 `js/main.js`；新的場景畫在 `js/pixel/scenes.js`
 
-**店家和平台後台**照 `DESIGN-vendor.md`（The Purple Boarding Pass），還沒改：
+**店家和平台後台**照 `DESIGN-vendor.md`，顏色和學生端同一組：黃色＝按了會做事，深色＝選起來的
 
-- 桌機／平板為主。紫色外殼（頂列、主要按鈕、選取中的分頁）＋淡紫底＋白卡；卡片不用框線，用兩層帶紫的陰影
-- 廚房票就是一張取餐券：新訂單紫、製作中黃標、可取餐綠
+- 桌機／平板為主。天空色頂列＋淺草地底＋白卡；卡片不用框線，用兩層淡陰影
+- 廚房票就是一張取餐券：新訂單天空色、製作中黃、可取餐淺綠、已取消灰
 - 數字、代碼、價格、小標用 Archivo（壓窄）；文字用 Noto Sans TC
 
 **兩邊都一樣**：

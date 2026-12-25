@@ -1,10 +1,10 @@
 // 兩種樣子，各一張樣式表：
 //   student  學生端和登入前的頁面：css/student.css（像素風的校園）
-//   staff    店家和平台後台：css/app.css（紫色取餐券）
+//   staff    店家和平台後台：css/app.css（同一組顏色，不畫場景）
 // index.html 先載入學生端的；第一次進後台時才載入另一張。同一時間只有一張生效，兩邊的樣式不會互相影響。
 const LOOKS = {
   student: { href: 'css/student.css', theme: '#9ADCEC', icon: 'img/icon-student.svg' },
-  staff: { href: 'css/app.css', theme: '#5B2A86', icon: 'img/icon-staff.svg' },
+  staff: { href: 'css/app.css', theme: '#9ADCEC', icon: 'img/icon-staff.svg' },
 };
 const links = { student: document.querySelector('link[data-look="student"]') };
 const loading = {};

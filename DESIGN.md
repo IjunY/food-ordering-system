@@ -145,7 +145,7 @@ Every student page is a place on a small pixel-art campus: the lake, a food stal
 
 The page is a tool first. Pictures sit in one strip at the top; everything to read or tap is on white paper below it, with plain words, one main action, and that action within reach of the thumb.
 
-This document covers the student pages and the sign-in pages (`frontend/css/student.css`, `frontend/js/pixel/`). The vendor and admin pages have not been redesigned yet: they still follow `DESIGN-vendor.md` and `frontend/css/app.css`. `frontend/js/look.js` makes sure only one of the two style sheets is active.
+This document covers the student pages and the sign-in pages (`frontend/css/student.css`, `frontend/js/pixel/`). The vendor and admin pages share its colours but keep their own layout, without scenes and pixel letters: see `DESIGN-vendor.md` and `frontend/css/app.css`. `frontend/js/look.js` makes sure only one of the two style sheets is active.
 
 **Key Characteristics:**
 - Pictures are drawn by code on small canvases and enlarged by whole numbers. No image files, nothing blurred.
