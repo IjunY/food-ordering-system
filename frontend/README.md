@@ -37,7 +37,7 @@ python -m http.server 5174 -d frontend
 | 下單、訂單、訂單進度 | 真的 | `/api/orders`；加點選項與備註會存進訂單，金額含加點 |
 | 團購 | 真的 | `/api/groups`（`js/pages/group.js`） |
 | 夥伴（熊貓） | 真的 | `/api/pet`（`js/pages/pet.js`、`js/pet.js`）：領養、餵食、改名字、花園。飼料來自已取餐的訂單，規則在後端 `app/pet/service.py` |
-| AI 點餐 | 還沒接 | `#chat`（`js/pages/chat.js`）先放了一個分頁，聊天機器人的程式合併後接在這裡；檔案最上面寫了要接哪些東西 |
+| AI 點餐 | 真的 | `#chat`（`js/pages/chat.js`），`/api/assistant/*`：打字或用說的點餐、付款、取消、查進度、團購。`ASSISTANT_PROVIDER` 預設 `off`，這時分頁上只有一句話，教學裡也是；見下面「AI 點餐」 |
 | 預約取餐 | 真的 | 購物車裡每家店選「盡快」或「預約」；預約從下拉選單選時段（每 15 分鐘一個、最早現在起 30 分鐘後、最晚 24 小時內，而且要在店家的「可預約時段」裡；規則在 `js/pickup.js`，後端 `app/orders/pickup.py` 再檢查一次），送 `pickup_time`。店家在「店家設定 → 接單設定」可以關掉預約（`allow_scheduled_pickup`），也可以設幾段每天固定的可預約時段（`pickup_hours`，例如 11:00–13:30、17:00–19:30，頭尾都能選）；沒設時段就是全天都能預約。訂單頁和訂單列表會寫預約的時間；店家看板的卡片標出取餐時間和建議開始做的時間（取餐時間減最久的備餐時間），並照這個時間排序 |
 | 付款 | 真的 | 線上付款導到後端設定的金流商（`/api/payments`：LINE Pay、綠界（信用卡、Apple Pay）的測試環境，或模擬付款頁；Apple Pay 只在 Safari 和 iPhone、iPad 上列出來），付完導回 `#paid-訂單`，再直接到訂單頁；到店付款是 `POST /api/orders/{id}/pay-at-pickup` |
 | 店家接單看板、接單開關 | 真的 | 四欄：未付款・到店付款／已付款・待接單／已接單・製作中／可取餐；卡片可以拖到下一欄。沒付款也沒選到店付款的單不會出現 |
@@ -71,6 +71,18 @@ python -m http.server 5174 -d frontend
 
 網址參數只在假資料模式有效：`?as=customer|staff|admin` 直接登入、`?lang=en` 切英文、`?reset=1` 清掉示範資料。
 假資料存在瀏覽器的 `mockdb_v3` 欄位（換成清大學餐資料時從 v2 改成 v3，舊的示範資料不會再被讀到）。
+
+## AI 點餐
+
+- 購物車、訂單、團購都跟其他頁面是同一份：對話裡加的東西購物車看得到，反過來也是
+- AI 只會提議。送出、付款、取消、加入或送出團購，都先由 App 問一句（`js/confirm.js`），對方說好才做；「好」「先不要」這種話不經過 AI（`js/yesno.js`）。線上付款那一頁要自己按
+- 說「團訂」會先問要開團還是加入；要加入別人的團，會先說是誰開的、哪一家，說好才加入
+- 語音：按一次麥克風，之後一來一往都用說的（`js/talk.js`、`js/voice.js`）。電腦上的 Chrome 會同時用中文和英文各聽一遍（`js/ears.js`），其他瀏覽器一次聽一種語言。Chrome 會把聲音送到 Google 辨識
+- 插話：電腦上的 Chrome 在 AI 想和唸的時候也聽著，對方一出聲就先停下來聽（`js/loud.js` 看麥克風的音量，不等辨識出字；原來是敲桌子或「嗯」，就把那句再唸一次），還沒回答完的那句不等了，兩句一起回答。喇叭裡自己的聲音不算（`js/echo.js` 照讀音比對剛剛唸的），附和的「嗯」「好」也不算；還沒唸到問句就說「好」不會送出訂單。其他瀏覽器點一下跳過
+- 顧客一打開就是這一頁（`#start` 轉過來）；沒有開 AI、或正在看使用教學，就到攤位頁
+- 用什麼語言問，就用什麼語言答。App 自己的字有中、英，加上對話裡用得到的日、韓、越南、印尼、泰文（`js/phrases/*.json`，照英文翻的，改了英文句子這裡也要改；沒有的字用英文）。餐點和店名只有中英文
+
+不用開網頁就能測的部分：`node --test tests/js/*.mjs`。AI 聽不聽得懂：`python -m scripts.assistant_eval`（會用到真的模型）。
 
 ## 設計方向
 
@@ -110,6 +122,10 @@ frontend/
   img/             瀏覽器分頁的小圖示（icon-student.svg、icon-staff.svg）、示範資料的插圖
   js/look.js       照頁面換樣式表
   js/pages/        customer.js（點餐、訂單、帳號）、group.js（團購）、pet.js（夥伴）、chat.js（AI 點餐）、admin.js（店家、平台）
+  js/chat.js       AI 點餐的對話紀錄；chatcards.js 卡片的樣子、confirm.js 要先問過才做的事、yesno.js 是不是「好」
+                   groupchat.js 對話裡的團購、pay.js 付款方式、dishdialog.js 選規格的面板、stalls.js 店家和菜單
+  js/talk.js       語音模式怎麼輪流說話；voice.js 聽和唸、echo.js 分出自己的聲音和插話、loud.js 從音量看有沒有人開口、ears.js 中英文哪一個聽對了
+  js/phrases/      對話裡其他語言的字
   js/parts.js      學生端的零件（頁框、按鈕、欄位、選項、場景…）
   js/pixel/        用程式畫的圖：熊貓 panda.js、校園 places.js、每頁的場景 scenes.js、攤位的樣子 looks.js、小圖示 grids.js
   js/pet.js        熊貓的資料、成長階段、飼料的算法

@@ -3,11 +3,12 @@
 // 開團的人可以勾誰已經還錢了。錢怎麼還（現金、轉帳）在系統外面
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { groupMode } from '../store.js';
+import { groupMode, groupPickup } from '../store.js';
 import { actions, forms, inputs, navigate, rerender, idleRefresh, poll, toast, announce, confirmDialog } from '../router.js';
 import { esc, money } from '../components.js';
 import * as U from '../parts.js';
 import { warmPet } from '../pet.js';
+import { stall } from '../stalls.js';
 
 // 後端的錯誤訊息是英文：常見的幾種換成這邊的說法
 const KNOWN = [
@@ -19,6 +20,7 @@ const KNOWN = [
   [/only the person who started/i, 'group.err.host_only'],
   [/not available right now|sold out/i, 'group.err.sold_out'],
   [/join the group first/i, 'group.err.join_first'],
+  [/pickup/i, 'order.err.pickup'],
 ];
 export function groupError(err) {
   const msg = String(err?.message || err);
@@ -29,7 +31,7 @@ async function run(fn) {
   try { return await fn(); } catch (err) { toast(groupError(err)); return null; }
 }
 
-const inviteLink = (code) => `${location.href.split('#')[0]}#group-${code}`;
+export const inviteLink = (code) => `${location.href.split('#')[0]}#group-${code}`;
 
 // ---------- 開團（攤位頁的按鈕） ----------
 actions['group-start'] = async (d, el) => {
@@ -54,19 +56,21 @@ export async function groupPage({ code }) {
   if (g.status === 'open') poll(idleRefresh, 8000);
   else if (g.order_status && !['picked_up', 'cancelled'].includes(g.order_status)) poll(idleRefresh, 12000);
   const open = g.status === 'open';
+  const s = open && g.is_host ? await stall(g.restaurant_id) : null; // 開團的人選取餐時間
   const broken = open && g.members.some((m) => m.lines.some((l) => !l.available));
   return U.page(`${picnic(g, g.restaurant_name)}
     ${codeBand(g)}
     <p class="lead num">${esc(groupSays(g))}</p>
     ${broken ? `<p class="lead err">${esc(t('group.unavailable_note'))}</p>` : ''}
     <ul class="who" aria-label="${esc(t('group.members'))}">${g.members.map((m, i) => memberRow(g, m, i)).join('')}</ul>
+    ${s ? U.whenPick({ id: 'group-when', input: 'group-when', data: { code: g.code }, r: s.r, value: groupPickup.get(g.code) }) : ''}
     ${open ? `<div class="foot"><button type="button" class="link" data-action="${g.is_host ? 'group-cancel' : 'group-leave'}" data-code="${esc(g.code)}">${esc(t(g.is_host ? 'group.cancel' : 'group.leave'))}</button></div>` : ''}`, { bottom: dockOf(g, broken) });
 }
 const picnic = (g, title) => U.scene('picnic', { label: t('group.scene'), args: { n: g.members.length || 2 }, inner: U.head(title, { back: 'orders' }) });
 const codeBand = (g) => `<div class="band share"><div><span>${esc(t('group.code'))}</span><b class="pix"><span class="visually-hidden">${esc([...g.code].join(' '))}</span><span aria-hidden="true">${esc(g.code)}</span></b></div>${g.status === 'open' && g.joined ? `<button type="button" class="btn alt" data-action="group-copy" data-code="${esc(g.code)}">${U.icon('copy')}${esc(t('group.copy_link'))}</button>` : ''}</div>`;
 
 // 現在的情況：還在點、誰要給誰多少錢、餐做到哪裡
-function groupSays(g) {
+export function groupSays(g) {
   if (g.status === 'cancelled') return t('group.cancelled');
   if (g.status === 'open') return g.is_host ? t('group.share') : t('group.wait_host', { name: g.host_name });
   const mine = g.members.find((m) => m.is_me);
@@ -78,8 +82,9 @@ function groupSays(g) {
   return [debt || t('group.submitted'), g.order_status && t('group.order_now', { status: t('group.order_st.' + g.order_status) })].filter(Boolean).join(t('fmt.sentence_sep'));
 }
 
-function memberRow(g, m, i) {
-  const editable = g.status === 'open' && m.is_me;
+// plain：只看不改（AI 點餐的卡片，要改用說的）
+export function memberRow(g, m, i, plain = false) {
+  const editable = g.status === 'open' && m.is_me && !plain;
   const tags = [m.is_host && t('group.host'), m.is_me && t('group.you')].filter(Boolean);
   const owes = g.status === 'submitted' && !m.is_host && m.lines.length > 0;
   const line = (l, k) => {
@@ -88,9 +93,9 @@ function memberRow(g, m, i) {
     return editable ? `<li class="line"><div><span>${what}</span>${notes}</div>${U.stepper({ qty: l.qty, name: l.name, action: 'group-qty', data: { code: g.code, i: k } })}</li>` : `<span>${what}</span>${notes}`;
   };
   const list = m.lines.map(line).join('');
-  return `<li>${U.art('friend', { pick: i % 5 })}<div><b>${esc(m.name)}${tags.map((x) => `<small>${esc(x)}</small>`).join('')}</b>
+  return `<li>${plain ? '' : U.art('friend', { pick: i % 5 })}<div><b>${esc(m.name)}${tags.map((x) => `<small>${esc(x)}</small>`).join('')}</b>
       ${!m.lines.length ? `<span>${esc(t(editable ? 'group.nothing_yet_me' : 'group.nothing_yet'))}</span>` : editable ? '' : list}</div>
-    <div class="end">${m.lines.length ? U.price(m.subtotal) : ''}${!owes ? '' : g.is_host
+    <div class="end">${m.lines.length ? U.price(m.subtotal) : ''}${!owes ? '' : g.is_host && !plain
       ? U.option({ type: 'checkbox', id: `paid-${m.user_id}`, name: 'paid', value: m.user_id, on: m.paid_back, text: esc(t('group.paid_yes')), input: 'group-paid', data: { code: g.code } })
       : `<span>${esc(t(m.paid_back ? 'group.paid_yes' : 'group.paid_no'))}</span>`}</div>${editable && list ? `<ul class="mine">${list}</ul>` : ''}</li>`;
 }
@@ -163,13 +168,16 @@ actions['group-checkout'] = async (d, el) => {
   if (el?.getAttribute('aria-busy') === 'true') return;
   if (!(await confirmDialog(t('group.checkout_confirm')))) return;
   el?.setAttribute('aria-busy', 'true');
-  const g = await run(() => api.groups.checkout(d.code));
+  const g = await run(() => api.groups.checkout(d.code, groupPickup.get(d.code)));
   if (el?.isConnected) el.removeAttribute('aria-busy');
   if (!g) { rerender(); return; }
   groupMode.clear();
+  groupPickup.set(d.code, null);
   navigate(`pay-${g.order_id}`);
   toast(t('group.checked_out'));
 };
+
+inputs['group-when'] = (el) => groupPickup.set(el.dataset.code, el.value);
 
 actions['group-cancel'] = async (d) => {
   if (!(await confirmDialog(t('group.cancel_confirm'), { danger: true }))) return;

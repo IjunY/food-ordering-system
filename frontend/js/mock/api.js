@@ -553,13 +553,13 @@ export async function groupCancel(code) {
   save(d);
   return outGroup(d, g);
 }
-export async function groupCheckout(code) {
+export async function groupCheckout(code, pickup_time) {
   const d0 = db();
   const g0 = findGroup(d0, code);
   hostOnly(g0); openOnly(g0);
   const items = g0.members.flatMap((m) => m.lines.map((l) => ({ ...l, for_name: m.name })));
   if (!items.length) groupErr('還沒有人點東西', 'Nobody in the group has added anything yet');
-  const order = await createOrder({ restaurant_id: g0.restaurant_id, items });
+  const order = await createOrder({ restaurant_id: g0.restaurant_id, items, pickup_type: pickup_time ? 'scheduled' : 'asap', pickup_time });
   const d = db();
   const g = findGroup(d, code);
   g.status = 'submitted';

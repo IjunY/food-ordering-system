@@ -36,10 +36,16 @@ export const api = {
   getMenu: (id) => pick('getMenu')(id),
   getWaitEstimate: (id) => pick('getWaitEstimate')(id),
 
+  // AI 點餐：只有真後端有。onSay 會一直收到目前說到哪裡（整段文字）和用的語言
+  assistantEnabled: () => (USE_MOCK ? Promise.resolve(false) : real.assistantEnabled()),
+  assistantChat: (...args) => real.assistantChat(...args),
+
   // 訂單
   createOrder: (payload) => pick('createOrder')(payload),
   getOrder: (id) => pick('getOrder')(id),
   listMyOrders: () => pick('listMyOrders')(),
+  // 顧客取消自己的訂單（店家接單前）：只有 AI 點餐會用到，練習模式沒有
+  cancelOrder: (id) => real.cancelOrder(id),
 
   // 團購（多人一起點一張單，再看誰該給團主多少）：不受練習模式影響
   groups: {
@@ -50,7 +56,7 @@ export const api = {
     setItems: (code, lines) => data('groupSetItems')(code, lines),
     leave: (code) => data('groupLeave')(code),
     cancel: (code) => data('groupCancel')(code),
-    checkout: (code) => data('groupCheckout')(code),
+    checkout: (code, pickup_time = null) => data('groupCheckout')(code, pickup_time), // pickup_time＝預約取餐，沒有就是盡快
     setPaidBack: (code, user_id, paid) => data('groupPaidBack')(code, user_id, paid),
   },
 

@@ -9,6 +9,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from app.admin.router import router as admin_router
+from app.assistant.router import router as assistant_router
 from app.auth.router import router as auth_router
 from app.core.cache import Cache, get_redis
 from app.core.config import Settings, get_settings
@@ -84,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(pet_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(uploads_router, prefix="/api")
+    app.include_router(assistant_router, prefix="/api")
 
     # The frontend calls this on start-up to tell whether a real backend is there
     # (if not, e.g. when the pages are opened as plain files, it uses its demo data)

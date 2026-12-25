@@ -1,8 +1,8 @@
 // 學生端畫面：登入、註冊、攤位、菜單、購物車、付款、訂單、帳號（像素校園版）。
 // 樣子在 css/student.css，共用的小件在 parts.js。夥伴頁在 pages/pet.js、團購在 pages/group.js
 import { api, USE_MOCK } from '../api.js';
-import { t, setLang } from '../i18n.js';
-import { session, cart, cartCount, cartTotal, homeOf, groupMode } from '../store.js';
+import { t, setLang, problem } from '../i18n.js';
+import { session, cart, cartCount, cartTotal, homeOf, groupMode, remove } from '../store.js';
 import { actions, forms, inputs, navigate, redirect, onRender, rerender, idleRefresh, poll, toast, announce, openModal, closeModal } from '../router.js';
 import { icon as lineIcon } from '../icons.js';
 import * as C from '../components.js';
@@ -11,6 +11,7 @@ import { maybeStartTour } from '../tour.js';
 import { pickupSlots, slotAllowed, hoursText } from '../pickup.js';
 import * as D from '../diet.js';
 import { petHome, petName, stage, warmPet } from '../pet.js';
+import { defaultChoices } from '../stalls.js';
 import { paint } from '../pixel/paint.js';
 import { addToGroup, changeInGroup, groupsSection, myLines } from './group.js';
 
@@ -30,7 +31,7 @@ function tellChange(o) {
 actions.back = (d) => navigate(d.to || 'home');
 actions.go = (d) => navigate(d.to);
 actions['set-lang'] = (d) => { setLang(d.lang); rerender(); };
-actions.logout = () => { session.clear(); cart.clear(); U.noteOrders([]); navigate('login'); };
+actions.logout = () => { session.clear(); cart.clear(); remove('chat'); remove('pay_back'); U.noteOrders([]); navigate('login'); };
 // 後台表單的眼睛圖示（學生端的「顯示」按鈕在 parts.js）
 actions['toggle-password'] = (d, el) => {
   const input = document.getElementById(d.for);
@@ -381,7 +382,7 @@ export async function restaurantPage({ rid }) {
     <div class="info"><b class="num" id="wait-slot">${esc(canOrder ? U.waitText(r, wait) : t(r.is_open ? 'stall.paused' : 'stall.closed'))}</b><span>${esc(r.location_detail || r.location)}</span></div>
     ${gm ? `<div class="mode"><p>${esc(t('group.short_for', { code: gm.code }))}</p><button type="button" class="link" data-action="group-mode-off">${esc(t('group.mode_off'))}</button></div>` : ''}
     ${buttons.length ? `<div class="two">${buttons.join('')}</div>` : ''}${filters && f.avoid.length ? `<p class="hint">${esc(t('diet.f.unmarked'))}</p>` : ''}
-    <details class="about" data-rid="${esc(rid)}"${aboutOpen === String(rid) ? ' open' : ''}><summary>${esc(t('stall.about'))}${U.icon('down', 12)}</summary>
+    <details class="about" data-rid="${esc(rid)}"${aboutOpen === String(rid) || !all.length ? ' open' : ''}><summary>${esc(t('stall.about'))}${U.icon('down', 12)}</summary>
       ${photo ? `<img src="${esc(photo)}" alt="${esc(r.name)}" loading="lazy">` : ''}
       ${r.description ? `<p>${esc(r.description)}</p>` : ''}<p>${esc(r.opening_hours_label)}</p></details>
     <div class="stick">${U.eave(r.id, r.name)}${menu.categories.length > 1 ? `<nav class="cats" aria-label="${esc(t('a11y.menu_categories'))}">${menu.categories.map((c) => `<button type="button" data-action="menu-category" data-cat="${esc(c.id)}"${c.id === cat ? ' aria-current="true"' : ''}>${esc(c.name)}</button>`).join('')}</nav>` : ''}</div>
@@ -474,11 +475,9 @@ async function afterDietChange() {
 // 菜單卡片上直接加減：用預設規格（每個必選群組的第一個選項，跟品項頁一打開的預設一樣；選填的都不選），
 // 加減的是購物車裡「預設規格、沒備註」的那一行。要換規格或寫備註就點卡片進品項頁，那會是另外一行
 const menuCache = {}; // rid → { r, items }：攤位頁載入時記下，加減時不用再打 API
-const defaultChoices = (item) => item.option_groups.filter((g) => g.required && g.choices.length)
-  .map((g) => ({ id: `${g.id}:${g.choices[0].id}`, label: g.choices[0].label, price_delta: g.choices[0].price_delta }));
-const sameIds = (a, b) => [...a].sort().join() === [...b].sort().join();
+export const sameIds = (a, b) => [...a].sort().join() === [...b].sort().join();
 const isDefaultLine = (item) => (l) => l.menu_item_id === item.id && !l.note && sameIds(l.option_ids || [], defaultChoices(item).map((x) => x.id));
-const newLineId = () => Math.random().toString(36).slice(2, 10);
+export const newLineId = () => Math.random().toString(36).slice(2, 10);
 function defaultLine(item) {
   const chosen = defaultChoices(item);
   return {
@@ -632,7 +631,7 @@ actions['add-to-cart'] = async (d) => {
 // 購物車可以同時放好幾家；一張訂單仍然只限一家，所以每家有自己的取餐時間和「結帳這家」，
 // 結完一家（付款後）只清掉那一家，其他家留在購物車
 const checkouts = {}; // rid → { pickup_type, pickup_time, hours }
-const checkoutOf = (rid) => (checkouts[rid] ??= { pickup_type: 'asap', pickup_time: null, hours: [] });
+export const checkoutOf = (rid) => (checkouts[rid] ??= { pickup_type: 'asap', pickup_time: null, hours: [] });
 
 // 預約時段的下拉選單：依日期分組（今天／明天），每 15 分鐘一個
 function slotSelect(rid, slots, selected, hours) {
@@ -707,31 +706,38 @@ inputs['pickup-type'] = (el) => {
   rerender();
 };
 inputs['pickup-slot'] = (el) => { checkoutOf(el.dataset.rid).pickup_time = el.value; };
-actions.checkout = async (d, el) => {
-  const co = checkoutOf(d.rid);
+// 送出這一家的訂單（一張訂單一家店），還沒付款。購物車裡沒有這家了就回傳 null。AI 點餐（js/confirm.js）也用這個
+export async function placeOrder(rid) {
+  const co = checkoutOf(rid);
   // 在這頁停太久，選的時段可能已經不到 30 分鐘後了：請顧客重選
   if (co.pickup_type === 'scheduled' && !slotAllowed(co.pickup_time, Date.now(), co.hours)) {
     // 沒有時段可選（店家今天、明天的可預約時段都過了）時另外說
-    toast(t(co.pickup_time ? 'cart.slot_expired' : 'cart.no_slot_toast'));
-    rerender();
-    return;
+    throw problem(co.pickup_time ? 'cart.slot_expired' : 'cart.no_slot_toast');
   }
-  const g = cart.store(d.rid);
-  if (!g) { rerender(); return; }
+  const g = cart.store(rid);
+  if (!g) return null;
+  const pickup_time = co.pickup_type === 'scheduled' ? co.pickup_time : null;
+  const order = await api.createOrder({
+    key: cart.orderKey(g.restaurant_id, pickup_time),
+    restaurant_id: g.restaurant_id,
+    items: g.items.map((i) => ({ menu_item_id: i.menu_item_id, qty: i.qty, option_ids: i.option_ids, note: i.note })),
+    pickup_type: co.pickup_type,
+    pickup_time,
+  });
+  delete checkouts[rid];
+  return order;
+}
+actions.checkout = async (d, el) => {
   el.disabled = true;
   el.setAttribute('aria-busy', 'true');
   try {
-    // 只送這一家：一張訂單一家店
-    const pickup_time = co.pickup_type === 'scheduled' ? co.pickup_time : null;
-    const order = await api.createOrder({
-      key: cart.orderKey(g.restaurant_id, pickup_time),
-      restaurant_id: g.restaurant_id,
-      items: g.items.map((i) => ({ menu_item_id: i.menu_item_id, qty: i.qty, option_ids: i.option_ids, note: i.note })),
-      pickup_type: co.pickup_type,
-      pickup_time,
-    });
-    delete checkouts[d.rid];
-    navigate(`pay-${order.id}`);
+    const order = await placeOrder(d.rid);
+    if (order) navigate(`pay-${order.id}`);
+    else rerender();
+  } catch (err) {
+    if (!err.key?.startsWith('cart.')) throw err;
+    toast(err.message);
+    rerender();
   } finally { if (el.isConnected) { el.disabled = false; el.removeAttribute('aria-busy'); } }
 };
 
@@ -859,44 +865,47 @@ actions.reorder = async (d, el) => {
   if (el?.getAttribute('aria-busy') === 'true') return;
   el?.setAttribute('aria-busy', 'true');
   try {
-    const o = await api.getOrder(d.id);
-    // 用現在的菜單重算：價格、規格可能改過，品項可能售完或下架了
-    const [r, menu] = await Promise.all([api.getRestaurant(o.restaurant_id), api.getMenu(o.restaurant_id)]);
-    const now = new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i]));
-    const items = [...(cart.store(o.restaurant_id)?.items ?? [])];
-    const gone = [];
-    let added = 0;
-    let repriced = false;
-    let adjusted = false;
-    for (const line of o.items) {
-      const item = now.get(line.menu_item_id);
-      if (!item || item.is_sold_out || item.is_available === false) { gone.push(line.name); continue; }
-      const { chosen, changed } = reorderChoices(item, line.option_ids || []);
-      if (changed) adjusted = true;
-      const unit_price = item.price + chosen.reduce((s, x) => s + x.price_delta, 0);
-      if (unit_price !== line.unit_price) repriced = true;
-      const note = String(line.note || '').trim();
-      const option_ids = chosen.map((x) => x.id);
-      // 同品項、同規格、同備註的併成一行（跟從品項頁加入一樣）
-      const same = items.find((l) => l.menu_item_id === item.id && (l.note || '') === note && sameIds(l.option_ids || [], option_ids));
-      if (same) same.qty = Math.min(20, same.qty + line.qty);
-      else items.push({ line_id: newLineId(), menu_item_id: item.id, name: item.name, option_ids, options_label: C.optionsText(chosen.map((x) => x.label)), unit_price, qty: Math.min(20, line.qty), note });
-      added += line.qty;
-    }
-    const names = gone.join(t('fmt.list_sep'));
-    if (!added) {
-      toast(t(gone.length ? 'reorder.none' : 'reorder.empty', { names }));
-      return;
-    }
-    cart.setStore(o.restaurant_id, r?.name || o.restaurant_name, items, { front: true });
-    const msg = [t('reorder.added', { n: added }), gone.length && t('reorder.skipped', { names }), repriced && t('reorder.repriced'), adjusted && t('reorder.adjusted')]
-      .filter(Boolean).join(t('reorder.sep'));
-    navigate('cart');
-    toast(msg);
+    const { added, message } = await addOrderToCart(d.id);
+    if (added) navigate('cart');
+    toast(message);
   } finally {
     if (el?.isConnected) el.removeAttribute('aria-busy');
   }
 };
+// 把點過的那張訂單再放進購物車（AI 點餐也用這個）。added：加了幾份；message：結果，例如哪些沒加到
+export async function addOrderToCart(id) {
+  const o = await api.getOrder(id);
+  const rid = o.restaurant_id;
+  // 用現在的菜單重算：價格、規格可能改過，品項可能售完或下架了
+  const [r, menu] = await Promise.all([api.getRestaurant(rid), api.getMenu(rid)]);
+  const now = new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i]));
+  const items = [...(cart.store(rid)?.items ?? [])];
+  const gone = [];
+  let added = 0;
+  let repriced = false;
+  let adjusted = false;
+  for (const line of o.items) {
+    const item = now.get(line.menu_item_id);
+    if (!item || item.is_sold_out || item.is_available === false) { gone.push(line.name); continue; }
+    const { chosen, changed } = reorderChoices(item, line.option_ids || []);
+    if (changed) adjusted = true;
+    const unit_price = item.price + chosen.reduce((s, x) => s + x.price_delta, 0);
+    if (unit_price !== line.unit_price) repriced = true;
+    const note = String(line.note || '').trim();
+    const option_ids = chosen.map((x) => x.id);
+    // 同品項、同規格、同備註的併成一行（跟從品項頁加入一樣）
+    const same = items.find((l) => l.menu_item_id === item.id && (l.note || '') === note && sameIds(l.option_ids || [], option_ids));
+    if (same) same.qty = Math.min(20, same.qty + line.qty);
+    else items.push({ line_id: newLineId(), menu_item_id: item.id, name: item.name, option_ids, options_label: C.optionsText(chosen.map((x) => x.label)), unit_price, qty: Math.min(20, line.qty), note });
+    added += line.qty;
+  }
+  const names = gone.join(t('fmt.list_sep'));
+  if (!added) return { added, rid, message: t(gone.length ? 'reorder.none' : 'reorder.empty', { names }) };
+  cart.setStore(rid, r?.name || o.restaurant_name, items, { front: true });
+  const message = [t('reorder.added', { n: added }), gone.length && t('reorder.skipped', { names }), repriced && t('reorder.repriced'), adjusted && t('reorder.adjusted')]
+    .filter(Boolean).join(t('reorder.sep'));
+  return { added, rid, message };
+}
 // 上次選的規格對到現在的菜單：還在的照舊；必選群組沒選到（選項被拿掉或群組新加的）就用第一個；
 // 選填的超過上限就只留前面的
 function reorderChoices(item, ids) {

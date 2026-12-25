@@ -41,8 +41,8 @@ export const tourDone = {
   set: (user) => write(doneKey(user), true),
 };
 
-// 各身分的起始頁：管理員只管平台，不進店家頁
-export const homeOf = (role) => ({ customer: 'home', staff: 'admin-orders', admin: 'admin-platform' }[role] || 'login');
+// 各身分的起始頁：管理員只管平台，不進店家頁。顧客的 start 會轉到 AI 點餐，沒有 AI 就到攤位頁（pages/chat.js）
+export const homeOf = (role) => ({ customer: 'start', staff: 'admin-orders', admin: 'admin-platform' }[role] || 'login');
 
 // 購物車可以同時放好幾家的餐點，依店家分組：{ stores: [{ restaurant_id, restaurant_name, items }] }
 // 一張訂單仍然只限一家：結帳時每家各自送出一張訂單、各自付款（見 pages/customer.js 的 C05）
@@ -100,4 +100,13 @@ export const groupMode = {
   set: (g) => write('group_mode', g),
   clear: () => remove('group_mode'),
   at: (rid) => { const g = read('group_mode', null); return g && String(g.rid) === String(rid) ? g : null; },
+};
+// 開團的人選的取餐時間：{ 代碼: 時間 }，送出整團時一起送。沒有就是盡快
+export const groupPickup = {
+  get: (code) => read('group_pickup', {})[code] ?? null,
+  set(code, time) {
+    const all = read('group_pickup', {});
+    delete all[code];
+    write('group_pickup', time ? { ...all, [code]: time } : all);
+  },
 };

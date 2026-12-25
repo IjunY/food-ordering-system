@@ -7,7 +7,7 @@ import * as P from './pages/customer.js';
 import * as A from './pages/admin.js';
 import * as G from './pages/group.js';
 import { petPage } from './pages/pet.js';
-import { chatPage } from './pages/chat.js';
+import { chatPage, startPage, backFromPayment } from './pages/chat.js';
 import './tour.js'; // 使用教學：登入後第一次使用時帶一遍
 
 // 路由表：畫面編號對應 Figma
@@ -16,18 +16,20 @@ addRoute('register', P.registerPage, { public: true });     // 註冊（新，Fi
 addRoute('password', P.passwordPage, { password: true });   // 設定新密碼（管理員建立的帳號第一次登入時也選登入帳號）
 addRoute('forgot', P.forgotPage, { public: true });          // 忘記密碼：寄重設連結
 addRoute('reset-:token', P.resetPage, { open: true });       // 信裡的重設連結（登入中也能開）
+addRoute('start', startPage);                               // 一打開：先到 AI 點餐
 addRoute('home', P.homePage);                               // C02
 addRoute('r-:rid', P.restaurantPage);                       // C03
 addRoute('item-:rid-:iid', P.itemPage);                   // C04
 addRoute('cart', P.cartPage);                               // C05
-addRoute('pay-:oid', P.payPage);                            // C06
-addRoute('paid-:oid', P.paidPage);                          // C07
+// 從 AI 點餐去付款的，付完（或沒付成）回到對話
+addRoute('pay-:oid', backFromPayment(P.payPage, false));    // C06
+addRoute('paid-:oid', backFromPayment(P.paidPage, true));   // C07
 addRoute('order-:oid', P.orderStatusPage);                 // C08 / C09
 addRoute('orders', P.ordersPage);                           // C10
 addRoute('profile', P.profilePage);                         // C11
 addRoute('group-:code', G.groupPage);                       // 團購（多人分帳）
 addRoute('pet', petPage);                                   // 夥伴：養熊貓
-addRoute('chat', chatPage);                                 // AI 點餐（聊天機器人還沒接上）
+addRoute('chat', chatPage);                                 // AI 點餐
 addRoute('admin-orders', A.adminBoard, { staff: true });    // A01
 addRoute('admin-menu', A.adminMenu, { staff: true });       // A02 / A03
 addRoute('admin-settings', A.adminSettings, { staff: true });// A04

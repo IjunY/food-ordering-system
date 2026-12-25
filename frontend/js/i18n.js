@@ -1645,12 +1645,290 @@ Object.assign(DICT.en, {
   'pet.rename': 'Rename', 'pet.renamed': 'Name changed',
 });
 
+// AI 點餐（js/pages/chat.js）
+Object.assign(DICT.zh, {
+  'chat.after_tour': '教學做完之後，在這裡直接跟我說想吃什麼就好。',
+  'chat.hello': '想吃什麼？跟我說預算或口味，我幫你點。你說「好」之後才會送出。',
+  'chat.hints': '可以這樣說',
+  'chat.try1': '100 元以下，吃得飽的',
+  'chat.try2': '哪家最快？',
+  'chat.try3': '想喝茶，不要太甜',
+  'chat.try4': '跟同學一起訂',
+  'chat.note': 'AI 可能說錯，過敏請直接問店家。',
+  'chat.all_stalls': '看全部 {n} 家',
+  'chat.again': '再點一次',
+  'chat.log': '對話',
+  'chat.input': '跟我說你想吃什麼',
+  'chat.input_ph': '例如：100 元內，不辣',
+  'chat.send': '送出訊息',
+  'chat.mic': '用說的，不用碰螢幕',
+  'chat.thinking': '正在回答',
+  'chat.clear': '清除對話',
+  'chat.clear_ask': '要清除這段對話嗎？購物車和訂單不受影響。',
+  'chat.err': 'AI 現在沒辦法回答。可以再試一次，或到「攤位」自己點。',
+  'chat.err_busy': '現在很多人在用，請過幾秒再試一次。',
+  'chat.retry': '再問一次',
+  'chat.wait_answer': '等我回答完這一句，再按一次。',
+  'chat.picked': '我要{name}',
+  'chat.wait': '約{n}分鐘',
+  'chat.edit': '改口味',
+  'chat.pay': '付款',
+  'chat.gone_card': '這家的餐點已經送出或拿掉了。',
+  'chat.placed': '訂單建好了，付款後店家才會收到。',
+  'chat.paid': '付好了，做好我會跟你說。',
+  'chat.paid_cash': '送出了，取餐號 {no}。取餐時付 {price}，做好我會跟你說。',
+  'chat.pay_failed': '付款沒有完成，訂單還留著，可以再試一次。',
+  'chat.ready': '{no} 做好了，到{place}的{name}取餐。',
+  'chat.cancel': '取消訂單',
+  'chat.keep': '先不要',
+  'chat.cancel_ask': '要取消 {no} 這張訂單嗎？',
+  'chat.cancel_ask_paid': '要取消 {no} 這張訂單嗎？已付的 {price} 會退回。',
+  'chat.cancelled': '{no} 取消好了。',
+  'chat.cancelled_refund': '{no} 取消好了，付的 {price} 已全額退款。',
+  'chat.lost': '{no} 被取消了。',
+  'chat.lost_refund': '{no} 被取消了，付的 {price} 已全額退款。',
+  'chat.g_host': '{name} 開的團購',
+  'chat.g_no': '取餐號 {no}。',
+  'chat.g_sent': '{host} 把{name}的團購送出了，取餐號 {no}。',
+  'chat.g_owe': '記得給 {host} {price}。',
+  'chat.g_ready': '團購 {no} 做好了，到{name}取餐。',
+  'chat.g_lost': '{name}的團購訂單 {no} 被取消了。',
+  'chat.g_cancelled': '{host} 取消了{name}的團購。',
+  'dish.done': '完成',
+  'dish.remove': '拿掉這道',
+  'order.err.sold_out': '有餐點賣完了或口味改了，要重選。',
+  'order.err.paused': '這家現在沒有接單。',
+  'order.err.pickup': '這個時間不能取餐，請換一個。',
+  'order.err.cancel': '店家已經開始做了，不能取消。',
+});
+Object.assign(DICT.en, {
+  'chat.after_tour': 'Once you finish the tour, just tell me here what you feel like eating.',
+  'chat.hello': 'Hungry? Tell me your budget or what you feel like, and I will order it. Nothing is sent until you say yes.',
+  'chat.hints': 'Try saying',
+  'chat.try1': 'Filling, under NT$100',
+  'chat.try2': 'Which stall is fastest?',
+  'chat.try3': 'Tea, not too sweet',
+  'chat.try4': 'Order with friends',
+  'chat.note': 'AI can be wrong. Ask the stall about allergies.',
+  'chat.all_stalls': 'See all {n} stalls',
+  'chat.again': 'Order again',
+  'chat.log': 'Conversation',
+  'chat.input': 'Tell me what you feel like',
+  'chat.input_ph': 'Under 100, not spicy',
+  'chat.send': 'Send message',
+  'chat.mic': 'Talk, hands-free',
+  'chat.thinking': 'Answering',
+  'chat.clear': 'Clear chat',
+  'chat.clear_ask': 'Clear this chat? Your cart and orders stay as they are.',
+  'chat.err': 'The AI cannot answer right now. Try again, or order from the Stalls tab.',
+  'chat.err_busy': 'Many people are asking right now. Please try again in a few seconds.',
+  'chat.retry': 'Ask again',
+  'chat.wait_answer': 'Let me finish this answer, then tap again.',
+  'chat.picked': 'I will have the {name}',
+  'chat.wait': 'about {n} min',
+  'chat.edit': 'Change options',
+  'chat.pay': 'Payment',
+  'chat.gone_card': 'These dishes were already sent or removed.',
+  'chat.placed': 'Your order is set up. The stall gets it once you pay.',
+  'chat.paid': 'Paid. I will tell you when it is ready.',
+  'chat.paid_cash': 'Sent. Your pickup number is {no}. Pay {price} at pickup; I will tell you when it is ready.',
+  'chat.pay_failed': 'The payment did not go through. Your order is still here, so you can try again.',
+  'chat.ready': '{no} is ready. Pick it up at {name}, {place}.',
+  'chat.cancel': 'Cancel order',
+  'chat.keep': 'Not now',
+  'chat.cancel_ask': 'Cancel order {no}?',
+  'chat.cancel_ask_paid': 'Cancel order {no}? The {price} you paid will be refunded.',
+  'chat.cancelled': 'Order {no} is cancelled.',
+  'chat.cancelled_refund': 'Order {no} is cancelled and your {price} has been refunded in full.',
+  'chat.lost': 'Order {no} was cancelled.',
+  'chat.lost_refund': 'Order {no} was cancelled. Your {price} has been refunded in full.',
+  'chat.g_host': 'Started by {name}',
+  'chat.g_no': 'Pickup number {no}. ',
+  'chat.g_sent': '{host} placed the group order at {name}. The pickup number is {no}. ',
+  'chat.g_owe': 'Remember to pay {host} {price}.',
+  'chat.g_ready': 'Group order {no} is ready. Pick it up at {name}.',
+  'chat.g_lost': 'Group order {no} at {name} was cancelled.',
+  'chat.g_cancelled': '{host} cancelled the group order at {name}.',
+  'dish.done': 'Done',
+  'dish.remove': 'Remove this dish',
+  'order.err.sold_out': 'A dish is sold out or its options changed. Please pick again.',
+  'order.err.paused': 'This stall is not taking orders right now.',
+  'order.err.pickup': 'That pickup time is not possible. Please pick another.',
+  'order.err.cancel': 'The stall has already started on it, so it cannot be cancelled.',
+});
+
+// AI 點餐：要對方點頭才做的事（js/confirm.js）。打字和用說的用同一句，問句放最後：聽完馬上接著回答
+Object.assign(DICT.zh, {
+  'way.cash_on_pickup': '取餐時付款', 'way.mock': '線上付款', 'way.line_pay': '用 LINE Pay 付款', 'way.credit_card': '刷卡付款', 'way.apple_pay': '用 Apple Pay 付款',
+  'ask.of': '{name}：',
+  'ask.send': '{way}，要送出嗎？',
+  'ask.open': '{way}，要送出並打開付款頁嗎？',
+  'ask.pay_open': '{no} 還沒付款。{way} {price}，要打開付款頁嗎？',
+  'ask.pay_send': '{no} 取餐時付 {price}，要送出嗎？',
+  'ask.gsend_sum': '{n} 個人點了，總共 {price}。',
+  'ask.gsend_one': '目前只有 {name} 點了，總共 {price}。',
+  'ask.gsend_none': '還沒點的有 {names}。',
+  'ask.gsend_at': '{time} 取餐。',
+  'ask.gsend_last': '送出後大家就不能改了。',
+  'ask.gsend': '{way}，要送出整團嗎？',
+  'ask.gsend_open': '{way}，要送出整團並打開付款頁嗎？',
+  'ask.gsend_changed': '剛剛有人改了餐點。',
+  'ask.gsend_diff': '整團送出了，但剛好有人改了餐點，總共變成 {price}。',
+  'ask.gcancel': '要取消{name}的團購嗎？大家點的都會不見。',
+  'ask.join': '這是 {host} 在{name}開的團購。',
+  'ask.join_also': '你現在也在 {host} 的{name}團購裡。',
+  'ask.join_as': '要用「{me}」這個名字加入嗎？',
+  'ask.join_id': '大家會看到你的登入帳號，想用別的名字就跟我說。要加入嗎？',
+  'ask.leave': '要退出 {host} 的{name}團購嗎？你點的會一起拿掉。',
+  'yes.gsend': '送出，取餐時付',
+  'yes.gsend_online': '送出，線上付款',
+  'yes.join': '加入',
+  'yes.not_join': '不要加入',
+  'no.order': '好，先不送出。',
+  'no.pay': '好，先不付，訂單還留著。',
+  'no.cancel': '好，訂單留著。',
+  'no.gsend': '好，先不送出。',
+  'no.gcancel': '好，團購留著。',
+  'no.join': '好，沒有加入。',
+  'no.leave': '好，那就留著。',
+  'done.joined': '加入了，你點的也放進去了。',
+  'done.joined_pick': '加入了，想點什麼？',
+  'done.left': '退出了。',
+});
+Object.assign(DICT.en, {
+  'way.cash_on_pickup': 'Pay at pickup', 'way.mock': 'Pay online', 'way.line_pay': 'Pay with LINE Pay', 'way.credit_card': 'Pay by card', 'way.apple_pay': 'Pay with Apple Pay',
+  'ask.of': '{name}: ',
+  'ask.send': '{way}. Shall I send it?',
+  'ask.open': '{way}. Shall I send it and open the payment page?',
+  'ask.pay_open': 'Order {no} is not paid yet. {way}, {price}. Shall I open the payment page?',
+  'ask.pay_send': 'Order {no}: pay {price} at pickup. Shall I send it?',
+  'ask.gsend_sum': '{n} people have picked, {price} in total. ',
+  'ask.gsend_one': 'Only {name} has picked so far, {price} in total. ',
+  'ask.gsend_none': 'Nothing yet from {names}. ',
+  'ask.gsend_at': 'Pickup at {time}. ',
+  'ask.gsend_last': 'Nobody can change anything after this. ',
+  'ask.gsend': '{way}. Shall I place the group order?',
+  'ask.gsend_open': '{way}. Shall I place the group order and open the payment page?',
+  'ask.gsend_changed': 'Somebody just changed a dish. ',
+  'ask.gsend_diff': 'The group order is placed, but somebody had just changed a dish: it is {price} now. ',
+  'ask.gcancel': "Cancel the group order at {name}? Everyone's choices will be lost.",
+  'ask.join': '{host} started this group order at {name}. ',
+  'ask.join_also': 'You are also in the group order from {host} at {name}. ',
+  'ask.join_as': 'Join as {me}?',
+  'ask.join_id': 'The others will see your login ID; tell me if you want another name. Shall I join?',
+  'ask.leave': 'Leave the group order from {host} at {name}? Your food goes with you.',
+  'yes.gsend': 'Place it, pay at pickup',
+  'yes.gsend_online': 'Place it, pay online',
+  'yes.join': 'Join',
+  'yes.not_join': "Don't join",
+  'no.order': 'OK, not sending it yet.',
+  'no.pay': 'OK, not paying yet. The order is still here.',
+  'no.cancel': 'OK, keeping the order.',
+  'no.gsend': 'OK, not placing it yet.',
+  'no.gcancel': 'OK, keeping the group order.',
+  'no.join': 'OK, you have not joined.',
+  'no.leave': 'OK, nothing changes.',
+  'done.joined': 'You are in, and so is your food.',
+  'done.joined_pick': 'You are in. What would you like?',
+  'done.left': 'You have left the group order.',
+});
+
+// AI 點餐：用說的（js/talk.js）
+Object.assign(DICT.zh, {
+  'voice.waiting': '等我一下',
+  'voice.listening': '在聽，直接說',
+  'voice.speaking': '正在說',
+  'voice.resting': '先休息了',
+  'voice.hint_stop': '說「結束」就關掉語音',
+  'voice.hint_send': '說完會自己送出',
+  'voice.hint_skip': '點一下跳過',
+  'voice.hint_cut': '不用等，直接說',
+  'voice.hint_wake': '點一下繼續說',
+  'voice.stop': '結束',
+  'voice.denied': '沒有麥克風權限，請在瀏覽器設定開啟',
+  'voice.no_mic': '找不到麥克風',
+  'voice.offline': '語音辨識連不上，先用打字的',
+  'voice.again': '再說一次，{ask}',
+  'voice.dish': '{name} {n} 份',
+  'voice.choice': '{group}{choice}',
+  'chat.comma': '，',
+  'voice.sep': '；',
+  'voice.order': '{stall}{dishes}{facts}。',
+  'voice.dishes': '：{list}。',
+  'voice.total': '總共 {price}',
+  'voice.at': '{time} 取餐',
+  'voice.asap': '大約 {n} 分鐘好',
+  'voice.pay_hint': '想先線上付也可以說',
+  'voice.ask_send': '要送出嗎？',
+  'voice.ask_open': '付款要自己按，要打開付款頁嗎？',
+});
+Object.assign(DICT.en, {
+  'voice.waiting': 'One moment',
+  'voice.listening': 'Listening, go ahead',
+  'voice.speaking': 'Speaking',
+  'voice.resting': 'Taking a break',
+  'voice.hint_stop': 'Say "stop" to turn voice off',
+  'voice.hint_send': 'Sends itself when you finish',
+  'voice.hint_skip': 'Tap to skip',
+  'voice.hint_cut': 'No need to wait, just talk',
+  'voice.hint_wake': 'Tap to go on',
+  'voice.stop': 'Stop',
+  'voice.denied': 'No microphone access. Please allow it in your browser settings.',
+  'voice.no_mic': 'No microphone found',
+  'voice.offline': 'Speech recognition is not reachable. Please type instead.',
+  'voice.again': 'Once more, please. {ask}',
+  'voice.dish': '{n} {name}',
+  'voice.choice': '{group}: {choice}',
+  'chat.comma': ', ',
+  'voice.sep': '; ',
+  'voice.order': '{stall}{dishes}{facts}. ',
+  'voice.dishes': ': {list}. ',
+  'voice.total': '{price} in total',
+  'voice.at': 'pickup at {time}',
+  'voice.asap': 'ready in about {n} minutes',
+  'voice.pay_hint': 'or just say "pay online"',
+  'voice.ask_send': 'Shall I send it?',
+  'voice.ask_open': 'You need to tap to pay. Shall I open the payment page?',
+});
+
 const STORAGE_KEY = 'lang';
 let lang = (() => {
   try { return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'zh'; } catch { return 'zh'; }
 })();
 
-export const getLang = () => lang;
+let borrowed = null; // 這一小段先用別的語言（inLang）
+export const getLang = () => borrowed ?? lang;
+
+// fn 裡面的字用 l 這個語言。跟 AI 說英文時，畫面還是中文，對話是英文的。
+// fn 不能是 async 的：等待的時候，別的畫面也會跟著變
+export function inLang(l, fn) {
+  const before = borrowed;
+  borrowed = l;
+  try { return fn(); } finally { borrowed = before; }
+}
+// 後端給的文字中英文都有：兩種語言各做一份，拿到的是現在這種，localized 可以換成另一種
+const BOTH = Symbol('zh、en');
+export const localized = (x) => x?.[BOTH]?.[getLang() === 'zh' ? 'zh' : 'en'] ?? x;
+export function both(make) {
+  const made = { zh: inLang('zh', make), en: inLang('en', make) };
+  Object.values(made).forEach((x) => Object.defineProperty(x, BOTH, { value: made }));
+  return localized(made.zh);
+}
+
+// 畫面只有中英文；跟 AI 可以說別的語言，對話裡 App 自己的字（要送出嗎、取餐號…）就換成那種語言：
+// js/phrases/ja.json…，說到才載入。那裡沒有的字、沒有的語言，用英文
+const MORE = ['ja', 'ko', 'vi', 'id', 'th'];
+export const speaks = (l) => !!DICT[l];
+export async function loadPhrases(l) {
+  if (!MORE.includes(l) || speaks(l)) return;
+  try {
+    const res = await fetch(new URL(`./phrases/${l}.json`, import.meta.url));
+    if (res.ok) DICT[l] = await res.json();
+  } catch (err) { console.error(err); }
+}
+
+// 要給人看的錯誤。記著是哪一句，對話才能用自己的語言說（chat.js 的 errorText）
+export const problem = (key, vars) => Object.assign(new Error(t(key, vars)), { key, vars });
 
 export function setLang(next) {
   lang = next === 'en' ? 'en' : 'zh';
@@ -1660,7 +1938,8 @@ export function setLang(next) {
 }
 
 export function t(key, vars = {}) {
-  const s = DICT[lang][key] ?? DICT.zh[key] ?? key;
+  const l = getLang();
+  const s = DICT[l]?.[key] ?? (l === 'zh' ? null : DICT.en[key]) ?? DICT.zh[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
 }
 

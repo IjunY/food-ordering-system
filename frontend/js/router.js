@@ -109,7 +109,7 @@ export async function render({ quiet = false } = {}) {
 actions.retry = () => render();
 
 // 重畫同一頁時把焦點放回原本的控制項（定時更新、選選項、改數量都會重畫整頁）
-function focusKey() {
+export function focusKey() {
   const el = document.activeElement;
   if (!el || !document.getElementById('app').contains(el)) return null;
   if (el.id) return { id: el.id, start: el.selectionStart ?? null, end: el.selectionEnd ?? null };
@@ -117,7 +117,7 @@ function focusKey() {
   if (el.tagName === 'A') return { selector: `a[href="${el.getAttribute('href')}"]`, data: null };
   return null;
 }
-function restoreFocus(key) {
+export function restoreFocus(key) {
   if (!key) return;
   const el = key.id
     ? document.getElementById(key.id)
@@ -217,12 +217,13 @@ function settleConfirm(value) {
   if (resolve) resolve(value);
 }
 const escText = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export function confirmDialog(message, { danger = false } = {}) {
+// yes、no：按鈕上的字（預設「確定」「取消」）
+export function confirmDialog(message, { danger = false, yes = t('common.confirm'), no = t('common.cancel') } = {}) {
   openModal(`<div class="dialog dialog--sm" role="alertdialog" aria-modal="true" aria-label="${escText(message)}">
     <p>${escText(message)}</p>
     <div class="dialog__foot"><span class="grow"></span>
-      <button type="button" class="btn btn--sm" data-action="confirm-no">${escText(t('common.cancel'))}</button>
-      <button type="button" class="btn btn--sm ${danger ? 'btn--danger-fill' : 'btn--primary'}" data-action="confirm-yes">${escText(t('common.confirm'))}</button>
+      <button type="button" class="btn btn--sm" data-action="confirm-no">${escText(no)}</button>
+      <button type="button" class="btn btn--sm ${danger ? 'btn--danger-fill' : 'btn--primary'}" data-action="confirm-yes">${escText(yes)}</button>
     </div>
   </div>`);
   document.querySelector('[data-action=confirm-yes]')?.focus();
@@ -260,4 +261,6 @@ export function startEvents() {
     if (el && inputs[el.dataset.input]) inputs[el.dataset.input](el);
   });
   window.addEventListener('hashchange', () => render());
+  // 從付款頁按「上一頁」回來時，瀏覽器會把離開前的畫面原封不動放回來：重畫，不然按鈕會一直停在處理中
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) render(); });
 }

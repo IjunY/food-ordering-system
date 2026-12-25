@@ -4,6 +4,7 @@ import { t, getLang } from './i18n.js';
 import { cart, cartCount, cartTotal } from './store.js';
 import { actions } from './router.js';
 import { esc, hhmm, money, pickupText } from './components.js';
+import { pickupSlots } from './pickup.js';
 import { icon } from './pixel/grids.js';
 import { PH, PW } from './pixel/panda.js';
 import { SH, SW } from './pixel/places.js';
@@ -70,6 +71,16 @@ export function stepper({ qty, name, action, data = {}, min = 0, max = 20 }) {
 // 單選、複選。text 是 HTML；id 不能省（重畫後要靠它把焦點放回來）
 export const option = ({ type = 'radio', id, name, value, on, text, input = '', data = {}, disabled = false }) => `<label class="opt"><input type="${type}" id="${esc(id)}" name="${esc(name)}" value="${esc(value)}"${input ? ` data-input="${input}"` : ''}${dataAttrs(data)}${on ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${text}</span></label>`;
 export const select = ({ id, label, input, data = {}, options, cls = '' }) => `<label class="pick${cls ? ` ${cls}` : ''}"><span class="visually-hidden">${esc(label)}</span><select id="${esc(id)}" class="num" data-input="${input}"${dataAttrs(data)}>${options}</select>${icon('down', 12)}</label>`;
+// 取餐時間，一個選單：盡快，或店家可以預約的時段（r：api 的餐廳）。選好的時段過了也留著，送出時才請他重選
+export function whenPick({ id, input, data, r, value }) {
+  const slots = r.allow_scheduled_pickup ? pickupSlots(Date.now(), r.pickup_hours || []) : [];
+  const times = value && !slots.includes(value) ? [value, ...slots] : slots;
+  const soonest = t('cart.soonest', { time: hhmm(new Date(Date.now() + r.wait_minutes * 60000)) });
+  return `<div class="group when"><b>${esc(t('cart.pickup_time'))}</b>${select({
+    id, label: t('cart.pickup_time'), input, data,
+    options: `<option value="">${esc(soonest)}</option>${times.map((s) => `<option value="${esc(s)}"${s === value ? ' selected' : ''}>${esc(pickupText(s))}</option>`).join('')}`,
+  })}</div>`;
+}
 // 文字欄位。after：接在輸入框右邊的按鈕；密碼欄位自動有「顯示」
 export function field({ name, label, type = 'text', value = '', placeholder = '', hint = '', attrs = '', after = '' }) {
   const id = `f-${name}`;
