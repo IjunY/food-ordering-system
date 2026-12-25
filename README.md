@@ -48,8 +48,8 @@ browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
 - The `worker` container (`app/worker.py`) does what nobody asks for by opening a page.
   Every minute it cancels the orders that nobody has paid, or tried to pay, for 20
   minutes (`UNPAID_FOR` in `app/orders/unpaid.py`); orders to be paid at pickup stay. It
-  asks ECPay first, which may have been paid without us hearing of it. There is one,
-  however many copies of the app run. What it did: `docker compose logs worker`.
+  asks ECPay first, because a customer can pay there without us hearing of it. There is
+  one, however many copies of the app run. What it did: `docker compose logs worker`.
 - The shared volume works because all copies run on one machine. Copies on several
   machines would need shared photo storage (e.g. S3) instead.
 - `docker compose logs app` shows every copy, with its number in front of each line.
