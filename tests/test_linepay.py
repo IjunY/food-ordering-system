@@ -16,7 +16,7 @@ from app.auth.states import UserRole
 from app.payments.config import PaymentSettings, get_payment_settings
 from app.payments.models import Payment
 from app.payments.provider import LinePayProvider, PaymentProviderError
-from app.payments.router import get_linepay_provider, get_provider
+from app.payments.router import get_linepay_provider
 
 Headers = Callable[..., dict[str, str]]
 
@@ -87,7 +87,6 @@ def line_pay(client: TestClient) -> Iterator[FakeLinePay]:
     )
     overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
     overrides[get_payment_settings] = lambda: settings
-    overrides[get_provider] = lambda: provider
     overrides[get_linepay_provider] = lambda: provider
     yield fake
     overrides.clear()
@@ -215,14 +214,14 @@ def test_a_payment_without_a_line_pay_transaction_has_nothing_to_refund() -> Non
         send=fake,
     )
 
-    assert provider.refund(None, 160) is None
+    assert provider.refund("abc123", None, 160) is None
     assert fake.calls == []
 
 
 def test_customer_pays_with_line_pay(
     client: TestClient, line_pay: FakeLinePay, customer: dict[str, str], order: dict
 ) -> None:
-    assert client.get("/api/payments/config").json() == {"provider": "linepay"}
+    assert client.get("/api/payments/config").json() == {"methods": ["line_pay"]}
     created = start(client, customer, order["id"])
     assert created["checkout_url"].startswith("https://sandbox-web-pay.line.me/")
     assert order_payment(client, customer, order["id"]) == "pending"

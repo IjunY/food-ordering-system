@@ -757,9 +757,16 @@ actions.pay = async (d, el) => {
   el.disabled = true;
   el.setAttribute('aria-busy', 'true');
   el.querySelector('span').textContent = t('pay.processing');
-  const res = await api.pay(d.oid, payState.method);
+  let res;
+  try {
+    res = await api.pay(d.oid, payState.method);
+  } catch (err) {
+    // 按鈕恢復成可以按；如果其實已經付過了，重畫時會直接換到訂單頁
+    await rerender();
+    throw err;
+  }
   if (res.status === 'redirect') {
-    // 線上付款：到金流商的付款頁（LINE Pay 或後端的模擬付款頁），付完會被導回這張單的取餐券
+    // 線上付款：到金流商的付款頁（LINE Pay、綠界或後端的模擬付款頁），付完會被導回這張單的取餐券
     // 購物車只清掉這一家，其他家的還留著等之後結帳
     cart.clearStore(d.rid);
     el.querySelector('span').textContent = t('pay.redirecting');

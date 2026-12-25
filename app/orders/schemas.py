@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.orders.states import OrderStatus
+from app.payments.states import PaymentMethod
 
 # "group:choice", e.g. "rice:less" (ids from the menu item's option_groups)
 OptionRef = Annotated[
@@ -61,6 +62,8 @@ class OrderRead(BaseModel):
     payment_status: Literal[
         "unpaid", "pending", "paid", "failed", "expired", "refunded"
     ]
+    # How that payment was made (None: no online payment started)
+    payment_method: PaymentMethod | None
     pay_at_pickup: bool  # the customer will pay at the counter
     pickup_time: datetime | None  # booked pickup time; None = as soon as possible
     # When the order became preparing / ready / picked up; None = not there yet, or
