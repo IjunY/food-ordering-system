@@ -41,6 +41,19 @@ export const api = {
   getOrder: (id) => pick('getOrder')(id),
   listMyOrders: () => pick('listMyOrders')(),
 
+  // 團購（多人一起點一張單，再看誰該給團主多少）：不受練習模式影響
+  groups: {
+    create: (restaurant_id, name) => data('groupCreate')(restaurant_id, name),
+    get: (code) => data('groupGet')(code),
+    mine: () => data('groupsMine')(),
+    join: (code, name) => data('groupJoin')(code, name),
+    setItems: (code, lines) => data('groupSetItems')(code, lines),
+    leave: (code) => data('groupLeave')(code),
+    cancel: (code) => data('groupCancel')(code),
+    checkout: (code) => data('groupCheckout')(code),
+    setPaidBack: (code, user_id, paid) => data('groupPaidBack')(code, user_id, paid),
+  },
+
   // 上傳照片：真後端存成檔案（POST /api/uploads）；假資料模式存在瀏覽器
   uploadImage: (file) => data('uploadImage')(file),
 

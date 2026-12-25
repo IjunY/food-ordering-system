@@ -17,9 +17,10 @@ services:
       timeout: 3s
       retries: 10
 
-  # The menu cache, shared by all copies of the app (app/core/cache.py). Holds nothing
-  # that is not in the database, so it never saves to disk; the app works without it,
-  # only slower. When full it drops the entries that expire soonest.
+  # The menu cache (app/core/cache.py) and the wrong-password counts (app/auth/limits.py),
+  # shared by all copies of the app. Nothing in it needs keeping, so it never saves to
+  # disk. The app works without it, only slower and without those limits. When full it
+  # drops the entries that expire soonest.
   redis:
     image: redis:8
     command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
@@ -101,6 +102,37 @@ services:
       app:
         condition: service_healthy
 
+  # Optional: docker compose --profile monitoring up -d ("Monitoring" in README.md)
+  prometheus:
+    image: prom/prometheus:v3
+    profiles: [monitoring]
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus  # keeps 15 days
+
+  grafana:
+    image: grafana/grafana:13.4
+    profiles: [monitoring]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Only this computer can open it, so no account: everyone may look, nobody can change
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/app.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:
+  prometheus:
   uploads:

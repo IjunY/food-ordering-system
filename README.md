@@ -50,6 +50,24 @@ browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
 - `nginx.conf` is the load balancer's configuration. After changing it:
   `docker compose restart proxy`.
 
+### Monitoring
+
+To see how the app is doing (response times, errors, waiting for the database, CPU of
+each copy, how often the cache helps), start Prometheus and Grafana next to it:
+
+```bash
+docker compose --profile monitoring up -d
+```
+
+Then open http://localhost:3000. No sign-in; only this computer can open it.
+
+- Every copy counts for itself and shows its numbers at `/metrics`
+  (`app/core/metrics.py`). Prometheus reads them every 5 seconds and keeps 15 days;
+  nginx does not let visitors open that page.
+- The dashboard is `monitoring/grafana/dashboards/app.json`. Change the file and
+  Grafana shows it within seconds.
+- To stop only these two: `docker compose --profile monitoring stop prometheus grafana`.
+
 ### Without Docker
 
 Needs `DATABASE_URL` set, e.g. in `.env`:
@@ -110,6 +128,13 @@ into a database that already has other vendors:
   the menu and can filter a vendor's menu by them. An empty list means nothing
   is marked, not that the item is free of allergens. Re-running the seed keeps
   the tags.
+- Group orders (`/api/groups`, `frontend/js/pages/group.js`): a student starts a
+  group at a stall and shares its 6-character code or link; friends join with it
+  and each add their own food. The host checks out once, which places one ordinary
+  order in the host's name with every line marked with the member it is for
+  (`order_items.for_name`, shown on the vendor's board). The group page then shows
+  what each member owes the host, and the host can tick who has paid back. Paying
+  each other back happens outside the app. Up to 12 people per group.
 - "Reorder" on a past order adds its items to the cart again with today's
   prices and options and the original notes; items that are sold out or gone
   are skipped and the customer is told which ones.
@@ -148,6 +173,10 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
 
 ## Passwords
 
+- **Wrong passwords are limited** (`app/auth/limits.py`): 10 tries at one account
+  within 5 minutes, and 300 wrong passwords in total, both per network address. After
+  that signing in answers 429 until the 5 minutes are over; the link from "forgot
+  password" still works. Counted in Redis, so while Redis is down there is no limit.
 - **Change password** (signed in): customers on their profile page, vendors
   under 店家設定, admins at the top of the page. Every other device is signed
   out.
@@ -196,6 +225,13 @@ An order can book a pickup time: send `pickup_time` (with a timezone) in
 15-minute mark, at least 30 minutes from now and at most 24 hours ahead
 (`app/orders/pickup.py`). Orders return `pickup_time` (null = as soon as
 possible), so the vendor's board shows it.
+
+`POST /api/orders` takes an optional `Idempotency-Key` header (16-64 random
+letters and digits). When the answer gets lost and the customer taps "place
+order" again, the app sends the same key, and the backend returns the order the
+first try made instead of making a second one. The key is new once the cart or
+pickup time changes, after paying, or after 10 minutes (`cart.orderKey` in
+`frontend/js/store.js`). A cancelled order's key can be used again.
 
 ## Looking at the database
 

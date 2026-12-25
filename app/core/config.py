@@ -12,8 +12,9 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "test", "loadtest", "prod"] = "dev"
     database_url: SecretStr  # Comes from explicit settings in test environment or .env during real deployment
 
-    # Where the menu is cached (app/core/cache.py). Without it the app works the same,
-    # but reads the menu from the database every time.
+    # Where the menu is cached (app/core/cache.py) and wrong passwords are counted
+    # (app/auth/limits.py). Without it the app works, but reads the menu from the
+    # database every time and does not limit wrong passwords.
     redis_url: SecretStr | None = None
 
     # Signs the login tokens (HS256). No default on purpose: a guessable secret lets anyone forge a login.

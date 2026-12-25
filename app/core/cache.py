@@ -9,6 +9,7 @@ from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 
 from app.core.config import Settings
+from app.core.metrics import CACHE_READS
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,10 @@ class Cache:
     ) -> bytes:
         """The stored answer, or load() (stored for ttl seconds) when there is none."""
         redis = self._redis
-        if redis is None or time.monotonic() < self._skip_until:
+        if redis is None:
+            return await load()
+        if time.monotonic() < self._skip_until:
+            CACHE_READS.labels(self._name, "down").inc()
             return await load()
 
         try:
@@ -74,7 +78,9 @@ class Cache:
             stored = cast(bytes | None, await redis.get(full_key))
         except RedisError as exc:
             self._failed(exc)
+            CACHE_READS.labels(self._name, "down").inc()
             return await load()
+        CACHE_READS.labels(self._name, "miss" if stored is None else "hit").inc()
         if stored is not None:
             return stored
 
