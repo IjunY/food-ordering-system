@@ -21,7 +21,7 @@ function errorMessage(body, res) {
   return d || `${res.status} ${res.statusText}`;
 }
 
-async function send(method, path, { json, blob } = {}) {
+async function send(method, path, { json, blob, headers } = {}) {
   const token = session.get()?.access_token;
   const res = await fetch(API_BASE + path, {
     method,
@@ -30,6 +30,7 @@ async function send(method, path, { json, blob } = {}) {
       ...(blob ? { 'Content-Type': blob.type } : {}),
       'Accept-Language': en() ? 'en' : 'zh-TW',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     body: blob ?? (json === undefined ? undefined : JSON.stringify(json)),
   });
@@ -307,7 +308,8 @@ async function toOrder(o) {
   };
 }
 
-export async function createOrder({ items, pickup_type = 'asap', pickup_time = null }) {
+// key：這次送出的識別碼（cart.orderKey）。同一個再送一次，後端回同一張單，不會多一張
+export async function createOrder({ items, pickup_type = 'asap', pickup_time = null, key }) {
   const lines = items.map((l) => {
     const item_id = Number(l.menu_item_id);
     // 練習模式留下的品項（編號不是數字）不在資料庫裡
@@ -316,7 +318,7 @@ export async function createOrder({ items, pickup_type = 'asap', pickup_time = n
   });
   const body = { items: lines };
   if (pickup_type === 'scheduled' && pickup_time) body.pickup_time = pickup_time;
-  return toOrder(await http('POST', '/orders', body));
+  return toOrder(await send('POST', '/orders', { json: body, headers: { 'Idempotency-Key': key } }));
 }
 
 export async function getOrder(id) {

@@ -747,11 +747,13 @@ actions.checkout = async (d, el) => {
   el.setAttribute('aria-busy', 'true');
   try {
     // 只送這一家：一張訂單一家店
+    const pickup_time = co.pickup_type === 'scheduled' ? co.pickup_time : null;
     const order = await api.createOrder({
+      key: cart.orderKey(g.restaurant_id, pickup_time),
       restaurant_id: g.restaurant_id,
       items: g.items.map((i) => ({ menu_item_id: i.menu_item_id, qty: i.qty, option_ids: i.option_ids, note: i.note })),
       pickup_type: co.pickup_type,
-      pickup_time: co.pickup_type === 'scheduled' ? co.pickup_time : null,
+      pickup_time,
     });
     delete checkouts[d.rid];
     navigate(`pay-${order.id}`);

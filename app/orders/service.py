@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
@@ -81,13 +82,49 @@ def _pick_options(
     return options
 
 
-def create_order(session: Session, user: User, data: OrderCreate) -> Order:
+# (item id, add-ons picked, note) -> quantity
+Quantities = dict[tuple[int, tuple[str, ...], str], int]
+
+
+def _already_placed(
+    session: Session, user_id: int, key: str, quantities: Quantities, data: OrderCreate
+) -> Order | None:
+    """The order an earlier try with this Idempotency-Key made, if it got through."""
+    order = repo.get_by_key(session, user_id, key)
+    if order is None:
+        return None
+    placed = {
+        (item.item_id, tuple(sorted(o["id"] for o in item.options)), item.note): (
+            item.quantity
+        )
+        for item in order.items
+    }
+    if placed != quantities or order.pickup_time != data.pickup_time:
+        # A client that reuses keys by mistake. Answering with the earlier order would
+        # look like the new one was placed.
+        raise ConflictError("This Idempotency-Key was used for a different order")
+    return order
+
+
+def create_order(
+    session: Session, user: User, data: OrderCreate, key: str | None = None
+) -> Order:
+    """Places an order. With a key (Idempotency-Key), trying again returns the order
+    the first try made."""
     # The same item with the same add-ons and note, listed twice, becomes one line
     # with the quantities added up
-    quantities: dict[tuple[int, tuple[str, ...], str], int] = {}
+    quantities: Quantities = {}
     for line in data.items:
-        key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note)
-        quantities[key] = quantities.get(key, 0) + line.quantity
+        line_key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note)
+        quantities[line_key] = quantities.get(line_key, 0) + line.quantity
+
+    user_id = user.id
+    if key is not None:
+        # Before the checks below: a dish that sold out since the first try must not
+        # hide that the order was placed
+        placed = _already_placed(session, user_id, key, quantities, data)
+        if placed is not None:
+            return placed
 
     item_ids = {item_id for item_id, _, _ in quantities}
     menu_items = {m.id: m for m in menu_repo.get_many(session, item_ids)}
@@ -128,13 +165,25 @@ def create_order(session: Session, user: User, data: OrderCreate) -> Order:
             )
         )
     order = Order(
-        user_id=user.id,
+        user_id=user_id,
         vendor_id=vendor_id,
         items=lines,
         pickup_time=pickup_time,
+        idempotency_key=key,
     )
-    repo.add(session, order)
-    session.commit()
+    try:
+        repo.add(session, order)
+        session.commit()
+    except IntegrityError:
+        # Both tries arrived at the same moment, so neither saw the other above. The
+        # unique index let one through; return that one.
+        session.rollback()
+        if key is None:
+            raise
+        placed = _already_placed(session, user_id, key, quantities, data)
+        if placed is None:
+            raise
+        return placed
     return order
 
 
