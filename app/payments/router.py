@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
-from app.auth.dependencies import CurrentUser, DbSession
+from app.auth.dependencies import CurrentUser, SafeSession
 from app.core.errors import NotFoundError
 from app.payments import service
 from app.payments.config import PaymentSettings, get_payment_settings
@@ -35,7 +35,7 @@ router = APIRouter(prefix="/payments", tags=["payments"])
 # 測試時可以用 app.dependency_overrides 換成假的，這就是「依賴注入」。
 #
 # 從 auth 匯入的兩個現成依賴：
-#   DbSession   → 這次請求用的資料庫連線
+#   SafeSession → 這次請求用的資料庫連線（存檔時等備援資料庫也存好才算數，付款紀錄才不會遺失）
 #   CurrentUser → 目前登入的使用者；沒登入或 token 無效，會自動回 401
 
 # Annotated[型別, Depends(...)] 是把「型別」和「從哪裡取得」寫在一起，取個短名字方便重複使用
@@ -131,7 +131,7 @@ def _back_to_order(order_id: int, paid: bool) -> RedirectResponse:
 @router.post("", response_model=PaymentCreated, status_code=status.HTTP_201_CREATED)
 def create_payment(
     data: PaymentCreate,  # FastAPI 會自動把請求的 JSON 轉成 PaymentCreate，格式錯誤回 422
-    session: DbSession,
+    session: SafeSession,
     user: CurrentUser,
     providers: ProvidersDep,
     settings: SettingsDep,
@@ -162,7 +162,7 @@ def payment_config(settings: SettingsDep) -> PaymentConfig:
     include_in_schema=False,
 )
 def linepay_confirm(
-    session: DbSession,
+    session: SafeSession,
     provider: LinePayDep,
     transaction_id: Annotated[str, Query(alias="transactionId", max_length=64)],
     trade_no: Annotated[str, Query(alias="orderId", max_length=64)],
@@ -177,7 +177,7 @@ def linepay_confirm(
     include_in_schema=False,
 )
 def linepay_cancel(
-    session: DbSession, trade_no: Annotated[str, Query(max_length=64)]
+    session: SafeSession, trade_no: Annotated[str, Query(max_length=64)]
 ) -> RedirectResponse:
     payment = service.cancel_checkout(session, trade_no)
     return _back_to_order(payment.order_id, payment.status == PaymentStatus.PAID)
@@ -193,7 +193,7 @@ def linepay_cancel(
     include_in_schema=False,
 )
 def ecpay_checkout(
-    trade_no: str, session: DbSession, provider: EcpayDep, lang: str = "zh"
+    trade_no: str, session: SafeSession, provider: EcpayDep, lang: str = "zh"
 ) -> Response:
     """中繼頁：打開後自動把表單送到綠界的付款頁。"""
     payment, can_pay = service.open_ecpay_checkout(session, trade_no)
@@ -230,7 +230,7 @@ def ecpay_checkout(
     "/ecpay/result", dependencies=[Depends(require_ecpay)], include_in_schema=False
 )
 def ecpay_result(
-    session: DbSession,
+    session: SafeSession,
     provider: EcpayDep,
     body: Annotated[bytes, Depends(get_raw_body)],
 ) -> RedirectResponse:
@@ -243,7 +243,7 @@ def ecpay_result(
     "/ecpay/notify", dependencies=[Depends(require_ecpay)], include_in_schema=False
 )
 def ecpay_notify(
-    session: DbSession,
+    session: SafeSession,
     provider: EcpayDep,
     body: Annotated[bytes, Depends(get_raw_body)],
 ) -> PlainTextResponse:
@@ -254,7 +254,7 @@ def ecpay_notify(
 
 @router.post("/callback", dependencies=[Depends(require_mock_provider)])
 def payment_callback(
-    session: DbSession,
+    session: SafeSession,
     provider: MockProviderDep,
     body: Annotated[bytes, Depends(get_raw_body)],
     # Header()：從 HTTP 標頭讀值。參數 x_signature 對應標頭 X-Signature
@@ -271,14 +271,14 @@ def payment_callback(
 
 @router.get("/order/{order_id}", response_model=PaymentRead)
 def get_payment_for_order(
-    order_id: int, session: DbSession, user: CurrentUser
+    order_id: int, session: SafeSession, user: CurrentUser
 ) -> Payment:
     """查某張訂單最新的付款，讓前端知道這張訂單付了沒。"""
     return service.get_payment_for_order(session, user, order_id)
 
 
 @router.get("/{payment_id}", response_model=PaymentRead)
-def get_payment(payment_id: int, session: DbSession, user: CurrentUser) -> Payment:
+def get_payment(payment_id: int, session: SafeSession, user: CurrentUser) -> Payment:
     """查詢付款狀態，讓前端顯示「付款成功」或「處理中」。"""
     return service.get_payment(session, user, payment_id)
 
@@ -295,7 +295,7 @@ def get_payment(payment_id: int, session: DbSession, user: CurrentUser) -> Payme
     dependencies=[Depends(require_mock_enabled)],
     include_in_schema=False,  # 不顯示在 /docs，因為它不是正式 API
 )
-def mock_checkout_page(trade_no: str, session: DbSession) -> str:
+def mock_checkout_page(trade_no: str, session: SafeSession) -> str:
     """模擬金流商的付款頁：顯示金額和兩個按鈕。"""
     payment = service.get_payment_by_trade_no(session, trade_no)
 
@@ -325,7 +325,7 @@ def mock_checkout_page(trade_no: str, session: DbSession) -> str:
     include_in_schema=False,
 )
 def mock_checkout_complete(
-    trade_no: str, success: bool, session: DbSession, provider: MockProviderDep
+    trade_no: str, success: bool, session: SafeSession, provider: MockProviderDep
 ) -> str:
     """使用者按下按鈕後：扮演金流商，送出一則有簽章的通知給我們自己。"""
     payment = service.get_payment_by_trade_no(session, trade_no)

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.states import UserRole
+from app.core.db import wait_for_standby
 from app.core.errors import (
     BadRequestError,
     ConflictError,
@@ -269,7 +270,9 @@ def _change_status(
             f"Cannot change an order from '{order.status.value}' to '{new_status.value}'"
         )
     if new_status is OrderStatus.CANCELLED:
-        refunds.refund_order(session, providers, order.id)
+        refunded = refunds.refund_order(session, providers, order.id)
+        if refunded is not None:  # the money is on its way: do not lose the record
+            wait_for_standby(session)
     order.status = new_status
     now = datetime.now(UTC)
     if new_status is OrderStatus.PREPARING:

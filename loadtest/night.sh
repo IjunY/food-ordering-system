@@ -5,8 +5,8 @@
 #   sh loadtest/night.sh                      # about 75 minutes
 #   USERS="100" COPIES="3" MINUTES=2 sh loadtest/night.sh     # a quick try
 #
-# Tests the code in this folder, in its own Docker project (meal-loadtest, ports 8100 and
-# 5434), so the normal app and its data are not touched. The first time it also makes the
+# Tests the code in this folder, in its own Docker project (meal-loadtest, ports 8100,
+# 5434, 5437 and 5438), so the normal app and its data are not touched. The first time it also makes the
 # test data, which takes a minute or two and is kept for the next time. To throw that
 # away: docker compose -p meal-loadtest down -v
 #
@@ -34,7 +34,11 @@ compose() {
     docker compose --env-file loadtest/settings.env \
         -f docker-compose.yml -f loadtest/compose.yml --progress quiet "$@"
 }
-psql() { compose exec -T db psql -q -v ON_ERROR_STOP=1 -U meal -d postgres "$@"; }
+# On whichever database accepts changes
+psql() {
+    compose exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" db psql -q -v ON_ERROR_STOP=1 \
+        "user=meal dbname=${db:-postgres} host=db,db2,db3 target_session_attrs=read-write" "$@"
+}
 
 mkdir -p loadtest/results
 stamp=$(date +%Y%m%d-%H%M%S)
@@ -45,7 +49,13 @@ trap 'exit 130' INT TERM
 echo "Building this version of the app..."
 uv sync -q --group loadtest
 compose build -q
-compose up -d --wait db
+compose up -d db db2 db3
+tries=0
+until psql -c "SELECT 1" > /dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 120 ] || { echo "The database did not start: docker compose -p meal-loadtest logs db" >&2; exit 1; }
+    sleep 1
+done
 
 if [ -z "$(psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'meal_seeded'")" ]; then
     echo "Making the test data (only the first time)..."
@@ -65,6 +75,9 @@ for copies in $COPIES; do
         compose rm -sf proxy app migrate redis
         psql -c "DROP DATABASE IF EXISTS meal WITH (FORCE)" \
              -c "CREATE DATABASE meal TEMPLATE meal_seeded"
+        # Data seeded before 2026-12-26 has no statistics, and without them Postgres reads
+        # the whole order_items table for every order board
+        db=meal psql -c "ANALYZE"
         APP_COPIES=$copies compose up -d proxy
         uv run python -m loadtest.seed --tokens-only  # they only last 24 h
 

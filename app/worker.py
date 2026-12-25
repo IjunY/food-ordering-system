@@ -12,7 +12,7 @@ import threading
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
-from app.core.db import get_engine
+from app.core.db import get_engine, wait_for_standby
 from app.orders.unpaid import cancel_unpaid
 from app.payments.config import get_payment_settings
 from app.payments.ecpay import EcpayProvider
@@ -37,6 +37,8 @@ def ecpay_provider() -> EcpayProvider | None:
 
 def run_once(session_factory: sessionmaker[Session]) -> None:
     with session_factory() as session:
+        # It may find out that an order was paid, or give money back
+        wait_for_standby(session)
         cancelled = cancel_unpaid(session, ecpay_provider())
     if cancelled:
         logger.info("Cancelled %s unpaid order(s)", cancelled)

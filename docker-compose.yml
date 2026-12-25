@@ -1,12 +1,26 @@
 name: meal-ordering-app
 
 services:
-  db:
-    image: postgres:18
-    environment:
+  # The database, three times: one accepts changes (the primary), two follow it (the
+  # standbys). Patroni runs in each of them and, when the primary is gone for 30 s,
+  # promotes a standby. Everyone lists all three in DATABASE_URL and connects to whichever
+  # accepts changes, so nothing has to be redirected. See "The database and its standbys"
+  # in README.md.
+  db: &database
+    build: ./db
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment: &database-environment
+      DB_NAME: db
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB}
+      PATRONI_SCOPE: meal
+      PATRONI_ETCD3_HOSTS: etcd1:2379,etcd2:2379,etcd3:2379
+      # Commands to Patroni (e.g. a switchover) need a password too
+      PATRONI_RESTAPI_USERNAME: patroni
+      PATRONI_RESTAPI_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql
     ports:
@@ -16,6 +30,70 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 60s
+    depends_on: [etcd1, etcd2, etcd3]
+
+  db2:
+    <<: *database
+    environment:
+      <<: *database-environment
+      DB_NAME: db2
+    volumes:
+      - pgdata2:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5435:5432"
+
+  db3:
+    <<: *database
+    environment:
+      <<: *database-environment
+      DB_NAME: db3
+    volumes:
+      - pgdata3:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5436:5432"
+
+  # Where Patroni agrees on which database is the primary. Three, because a decision needs
+  # a majority: one may be down, and two sides that cannot reach each other never both
+  # promote.
+  etcd1: &etcd
+    image: gcr.io/etcd-development/etcd:v3.6.7
+    restart: unless-stopped
+    environment: &etcd-environment
+      ETCD_NAME: etcd1
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd1:2380
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd1:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      ETCD_INITIAL_CLUSTER_TOKEN: meal
+      ETCD_DATA_DIR: /etcd-data
+      # Patroni writes here every few seconds: throw away old versions
+      ETCD_AUTO_COMPACTION_MODE: periodic
+      ETCD_AUTO_COMPACTION_RETENTION: 1h
+      ETCD_LOG_LEVEL: warn
+    volumes:
+      - etcd1:/etcd-data
+
+  etcd2:
+    <<: *etcd
+    environment:
+      <<: *etcd-environment
+      ETCD_NAME: etcd2
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd2:2380
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd2:2379
+    volumes:
+      - etcd2:/etcd-data
+
+  etcd3:
+    <<: *etcd
+    environment:
+      <<: *etcd-environment
+      ETCD_NAME: etcd3
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379
+    volumes:
+      - etcd3:/etcd-data
 
   # The menu cache (app/core/cache.py) and the wrong-password counts (app/auth/limits.py),
   # shared by all copies of the app. Nothing in it needs keeping, so it never saves to
@@ -23,6 +101,7 @@ services:
   # drops the entries that expire soonest.
   redis:
     image: redis:8
+    restart: unless-stopped
     command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
 
   # Runs once before the app starts, then exits: brings the database up to date and, on
@@ -33,7 +112,8 @@ services:
     command: ["true"]
     environment: &app-environment
       APP_ENV: ${APP_ENV:-dev}
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # All three databases; target_session_attrs picks the one that accepts changes
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@/${POSTGRES_DB}?host=db:5432&host=db2:5432&host=db3:5432&target_session_attrs=read-write
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
@@ -61,21 +141,22 @@ services:
       # Believe the visitor's address and http/https that nginx passes on. Safe for any
       # sender because only containers in this file can reach the app.
       FORWARDED_ALLOW_IPS: "*"
-    depends_on:
-      db:
-        condition: service_healthy
+    # Only started, not healthy: the site also comes up with one of the three broken. The
+    # entrypoint waits until one accepts changes (scripts/wait_for_db.py).
+    depends_on: [db, db2, db3]
 
   # Several copies of the app; the proxy below spreads the requests over them
   app:
     build: .
+    restart: unless-stopped
     entrypoint: []  # skips the image's entrypoint: migrate already did that
     # The Dockerfile's CMD (Compose drops it when the entrypoint is replaced)
     command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     environment: *app-environment
     deploy:
-      # Each copy opens up to 15 database connections (DB_CONNECTIONS in app/core/db.py)
-      # and Postgres allows 100 in total, so at most 6
-      replicas: ${APP_COPIES:-3}
+      # Each copy opens up to 12 database connections (DB_CONNECTIONS in app/core/db.py)
+      # and Postgres allows 100 in total, some of them for Patroni, so at most 7
+      replicas: ${APP_COPIES:-6}
     volumes:
       # Shared by all copies: a photo saved by one is served by the others. Photos also
       # survive rebuilding the containers.
@@ -99,7 +180,6 @@ services:
     entrypoint: []  # migrate already did that
     command: ["python", "-m", "app.worker"]
     environment: *app-environment
-    # Nobody would notice it is gone, unlike the app
     restart: unless-stopped
     depends_on:
       migrate:
@@ -108,6 +188,7 @@ services:
   # The load balancer: the address people open
   proxy:
     image: nginx:1.30
+    restart: unless-stopped
     ports:
       # Only this computer by default. For a demo with other computers on the same
       # network, set APP_BIND=0.0.0.0 (in .env or on the command line).
@@ -121,6 +202,7 @@ services:
   # Optional: docker compose --profile monitoring up -d ("Monitoring" in README.md)
   prometheus:
     image: prom/prometheus:v3
+    restart: unless-stopped
     profiles: [monitoring]
     ports:
       - "127.0.0.1:9090:9090"
@@ -130,6 +212,7 @@ services:
 
   grafana:
     image: grafana/grafana:13.4
+    restart: unless-stopped
     profiles: [monitoring]
     ports:
       - "127.0.0.1:3000:3000"
@@ -150,5 +233,10 @@ services:
 
 volumes:
   pgdata:
+  pgdata2:
+  pgdata3:
+  etcd1:
+  etcd2:
+  etcd3:
   prometheus:
   uploads:

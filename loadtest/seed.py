@@ -31,6 +31,7 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.auth.security import create_access_token, hash_password
+from app.auth.states import UserRole
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.menu.models import MenuItem, Vendor
@@ -159,7 +160,9 @@ def add_history(session: Session, count: int) -> None:
 def write_tokens(session: Session) -> int:
     settings = get_settings()
     students = [
-        create_access_token(user_id, settings, token_version=version)
+        create_access_token(
+            user_id, settings, token_version=version, role=UserRole.CUSTOMER
+        )
         for user_id, version in session.execute(
             text(
                 "SELECT id, token_version FROM users "
@@ -168,7 +171,9 @@ def write_tokens(session: Session) -> int:
         )
     ]
     staff = {
-        str(vendor_id): create_access_token(user_id, settings, token_version=version)
+        str(vendor_id): create_access_token(
+            user_id, settings, token_version=version, role=UserRole.STAFF
+        )
         for user_id, version, vendor_id in session.execute(
             text(
                 "SELECT id, token_version, vendor_id FROM users "
@@ -227,7 +232,10 @@ def main() -> None:
             add_staff(session, password_hash)
             add_history(session, args.history_orders)
             session.commit()
+            # Without the commit the statistics are thrown away, and Postgres reads whole
+            # tables because it does not know how big they are
             session.execute(text("ANALYZE"))
+            session.commit()
         count = write_tokens(session)
 
     print(f"Load-test data ready: {count} students, tokens in {TOKENS_FILE}")

@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 
 from app.auth import service
-from app.auth.dependencies import DbSession, SignedInUser
+from app.auth.dependencies import DbSession, SafeSession, SignedInUser
 from app.auth.emails import password_reset_email, signup_code_email
 from app.auth.limits import LimitsLogin
 from app.auth.models import User
@@ -72,7 +72,7 @@ def me(user: SignedInUser) -> User:
 
 @router.post("/change-password", response_model=TokenResponse)
 def change_password(
-    data: PasswordChange, request: Request, session: DbSession, user: SignedInUser
+    data: PasswordChange, request: Request, session: SafeSession, user: SignedInUser
 ) -> TokenResponse:
     """Every token issued before this stops working; use the one returned here.
 
@@ -113,7 +113,7 @@ def forgot_password(
 
 @router.post("/reset-password", response_model=TokenResponse)
 def reset_password(
-    data: PasswordResetConfirm, request: Request, session: DbSession
+    data: PasswordResetConfirm, request: Request, session: SafeSession
 ) -> TokenResponse:
     """Sets the new password from an emailed link and signs the user in."""
     user = service.reset_password(session, data.token, data.new_password)
@@ -122,6 +122,9 @@ def reset_password(
 
 def _token_response(user: User, request: Request) -> TokenResponse:
     token = create_access_token(
-        user.id, request.app.state.app_settings, token_version=user.token_version
+        user.id,
+        request.app.state.app_settings,
+        token_version=user.token_version,
+        role=user.role,
     )
     return TokenResponse(access_token=token, user=UserRead.model_validate(user))

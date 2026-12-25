@@ -9,7 +9,7 @@ The report has the queries that took the most database time in total
 usually a missing index.
 
 pg_stat_statements has to be loaded when Postgres starts
-(shared_preload_libraries); loadtest/compose.yml does that for Docker.
+(shared_preload_libraries); db/patroni.yml does that for Docker.
 """
 
 import sys

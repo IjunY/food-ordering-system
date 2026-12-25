@@ -34,6 +34,11 @@ async function send(method, path, { json, blob, headers } = {}) {
     },
     body: blob ?? (json === undefined ? undefined : JSON.stringify(json)),
   });
+  // 學生的登入每次用都會延長（一天最多換一次）：後端把新的 token 放在這個標頭。
+  // 等回應時已經登出或換了帳號的話就不要放回去
+  const renewed = res.headers.get('X-Renewed-Token');
+  const now = session.get();
+  if (renewed && now?.access_token === token) session.set({ ...now, access_token: renewed });
   if (res.status === 401 && token) {
     // 登入過期：清掉登入狀態回登入頁
     session.clear();

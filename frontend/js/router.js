@@ -42,6 +42,7 @@ export function poll(fn, ms) {
 let guard = () => null;
 export function setGuard(fn) { guard = fn; }
 
+const RETRY_MS = 10000;
 let renderSeq = 0;
 let lastHtml = '';
 // 只有 data-tick 的文字（例如「更新於 12:00:03」）不同時，算同一個畫面
@@ -94,7 +95,13 @@ export async function render({ quiet = false } = {}) {
   } catch (err) {
     console.error(err);
     if (seq !== renderSeq) return; // 已經有更新的一次重畫，這次的錯誤不用管
-    if (samePage) { toast(err.message || String(err)); return; }
+    if (samePage) {
+      toast(err.message || String(err));
+      // 這一頁的定時更新在上面停掉了：伺服器太忙或連不上（沒有 status）就過一下再試，
+      // 不然它恢復後，看板和訂單畫面會一直停在舊的
+      if (!err.status || err.status >= 500) timers.push(setTimeout(() => render({ quiet: true }), RETRY_MS));
+      return;
+    }
     applyLook(look);
     app.innerHTML = `<div class="phone"><div class="main"><div class="state" role="alert">
       <p class="state__title">${escText(t('common.error'))}</p><p>${escText(err.message || String(err))}</p>
