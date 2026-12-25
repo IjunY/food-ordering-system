@@ -361,18 +361,6 @@ export async function pay(order_id, method) {
   return { status: 'redirect', url };
 }
 
-// 這個店家帳號的訂單（後端只給自己店的），新的在前。since：只要這個時間之後的（一頁 200 張，往前翻到夠為止）
-async function vendorOrders(since = null) {
-  const all = [];
-  for (let offset = 0; offset < 2000; offset += 200) {
-    const page = await http('GET', `/orders?limit=200&offset=${offset}`);
-    all.push(...page);
-    if (page.length < 200 || (since && new Date(page[page.length - 1].created_at) < since)) break;
-  }
-  return since ? all.filter((o) => new Date(o.created_at) >= since) : all;
-}
-const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-
 // ======================= 店家接單看板 =======================
 // 看板只放店家該處理的單：線上付好的、選了到店付款的，以及已接單、可取餐的。
 // 還沒付款（也沒選到店付款）的單不放，免得顧客沒付錢店家就開始做
@@ -464,74 +452,26 @@ export async function adminDeleteMenuItem(id) {
   return { ok: true };
 }
 
-// ======================= 營收報表（用這家店的真實訂單算） =======================
-// 和前一段比：今日比上週同一天（到現在這個時間為止）；本週（近 7 天）比再前 7 天；本月（近 30 天）比再前 30 天
-const DAY = 86400000;
+// ======================= 營收報表 =======================
+// 數字由後端算好（app/reports），這裡只算和前一段差多少。
+// 前一段：今日比上週同一天（到現在這個時間為止）；本週（近 7 天）比再前 7 天；本月（近 30 天）比再前 30 天
 const pct = (cur, prev) => (prev ? Math.round(((cur - prev) / prev) * 100) : null);
 const round1 = (n) => Math.round(n * 10) / 10;
-
-// 平均等候（分鐘）：下單到做好。預約的單不算（早上訂、中午取不是在等）；沒有記錄時間的舊單也不算
-function avgWait(orders) {
-  const waits = orders.filter((o) => o.ready_at && !o.pickup_time).map((o) => new Date(o.ready_at) - new Date(o.created_at));
-  return waits.length ? round1(waits.reduce((s, ms) => s + ms, 0) / waits.length / 60000) : null;
-}
-
-function summarize(orders) {
-  const done = orders.filter((o) => o.status !== 'cancelled');
-  return {
-    done,
-    order_count: done.length,
-    revenue: done.reduce((s, o) => s + o.total, 0),
-    cancel_rate: orders.length ? round1(((orders.length - done.length) / orders.length) * 100) : 0,
-    placed: orders.length,
-    avg_wait: avgWait(done),
-  };
-}
+const placed = (p) => p.order_count + p.cancelled_count;
+const cancelRate = (p) => (placed(p) ? round1((p.cancelled_count / placed(p)) * 100) : 0);
 
 export async function adminReports(range = 'today') {
-  const days = { today: 1, week: 7, month: 30 }[range] ?? 1;
-  const now = new Date();
-  const start = new Date(startOfToday().getTime() - (days - 1) * DAY);
-  const shift = range === 'today' ? 7 * DAY : days * DAY;
-  const prevStart = new Date(start.getTime() - shift);
-  const prevEnd = new Date(now.getTime() - shift);
-
-  const orders = await vendorOrders(prevStart);
-  const at = (o) => new Date(o.created_at);
-  const cur = summarize(orders.filter((o) => at(o) >= start));
-  const prev = summarize(orders.filter((o) => at(o) >= prevStart && at(o) < prevEnd && at(o) < start));
-
-  // 每 30 分鐘一格，從有訂單的最早一格到最晚一格；沒有訂單時顯示午餐時段
-  const slotOf = (o) => { const d = at(o); return d.getHours() * 2 + (d.getMinutes() >= 30 ? 1 : 0); };
-  const counts = new Map();
-  for (const o of cur.done) counts.set(slotOf(o), (counts.get(slotOf(o)) ?? 0) + 1);
-  const keys = [...counts.keys()];
-  const first = keys.length ? Math.min(...keys) : 22;
-  const last = keys.length ? Math.max(...keys) : 27;
-  const label = (k) => `${String(Math.floor(k / 2)).padStart(2, '0')}:${k % 2 ? '30' : '00'}`;
-  const orders_by_slot = [];
-  for (let k = first; k <= last; k++) orders_by_slot.push({ slot: label(k), count: counts.get(k) ?? 0 });
-
-  const top = new Map();
-  for (const o of cur.done) {
-    for (const i of o.items) {
-      const t = top.get(i.item_id) ?? { name: loc(i.item_name), qty: 0, revenue: 0 };
-      t.qty += i.quantity;
-      t.revenue += i.subtotal;
-      top.set(i.item_id, t);
-    }
-  }
-
+  const { current: cur, previous: prev, orders_by_slot, top_items } = await http('GET', `/vendors/me/report?range=${encodeURIComponent(range)}`);
   return {
     summary: {
-      order_count: cur.order_count, revenue: cur.revenue, cancel_rate: cur.cancel_rate,
-      avg_wait_minutes: cur.avg_wait,
+      order_count: cur.order_count, revenue: cur.revenue, cancel_rate: cancelRate(cur),
+      avg_wait_minutes: cur.avg_wait_minutes,
       delta_orders: pct(cur.order_count, prev.order_count), delta_revenue: pct(cur.revenue, prev.revenue),
-      delta_wait: cur.avg_wait != null && prev.avg_wait != null ? round1(cur.avg_wait - prev.avg_wait) : null,
-      delta_cancel: prev.placed && cur.placed ? round1(cur.cancel_rate - prev.cancel_rate) : null,
+      delta_wait: cur.avg_wait_minutes != null && prev.avg_wait_minutes != null ? round1(cur.avg_wait_minutes - prev.avg_wait_minutes) : null,
+      delta_cancel: placed(prev) && placed(cur) ? round1(cancelRate(cur) - cancelRate(prev)) : null,
     },
     orders_by_slot,
-    top_items: [...top.values()].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 5),
+    top_items: top_items.map((i) => ({ name: loc(i.item_name), qty: i.quantity, revenue: i.revenue })),
   };
 }
 

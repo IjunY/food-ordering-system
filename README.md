@@ -141,6 +141,9 @@ into a database that already has other vendors:
   (`order_items.for_name`, shown on the vendor's board). The group page then shows
   what each member owes the host, and the host can tick who has paid back. Paying
   each other back happens outside the app. Up to 12 people per group.
+- The vendor's report (`GET /api/vendors/me/report`, `app/reports`) is added up by
+  Postgres. Days and half hours are in Taiwan time. Orders whose customer left without
+  paying count neither as sales nor as cancelled.
 - "Reorder" on a past order adds its items to the cart again with today's
   prices and options and the original notes; items that are sold out or gone
   are skipped and the customer is told which ones.
