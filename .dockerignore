@@ -1,4 +1,5 @@
 .git
+monitoring
 .venv
 .env
 **/__pycache__
