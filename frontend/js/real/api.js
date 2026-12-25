@@ -299,7 +299,9 @@ async function toOrder(o) {
       menu_item_id: String(i.item_id), name: loc(i.item_name), qty: i.quantity,
       unit_price: i.unit_price, subtotal: i.subtotal,
       options_label: i.options_label ? loc(i.options_label) : null, option_ids: i.option_ids, note: i.note,
+      for_name: i.for_name ?? null,
     })),
+    group_code: o.group_code ?? null,
     created_at: o.created_at,
     estimated_ready_at: o.ready_at || pickup_time || eta, // 做好了就用實際時間
     queue_ahead: 0,
@@ -547,4 +549,42 @@ export async function uploadImage(file) {
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
   if (!blob) throw new Error(en() ? 'This photo could not be processed' : '這張照片處理失敗，請換一張');
   return send('POST', '/uploads', { blob });
+}
+
+// ======================= 團購（/api/groups） =======================
+// 訂單狀態換成團購頁看得懂的幾種
+const GROUP_ORDER_STATUS = { confirming: 'confirming', preparing: 'preparing', ready: 'ready', 'picked up': 'picked_up', cancelled: 'cancelled' };
+function toGroup(g) {
+  return {
+    code: g.code, status: g.status, created_at: g.created_at,
+    restaurant_id: String(g.vendor_id), restaurant_name: loc(g.vendor_name),
+    host_name: g.host_name, is_host: g.is_host, joined: g.joined, total: g.total,
+    order_id: g.order_id == null ? null : String(g.order_id),
+    order_status: g.order_status ? GROUP_ORDER_STATUS[g.order_status] : null,
+    members: g.members.map((m) => ({
+      user_id: String(m.user_id), name: m.name, is_host: m.is_host, subtotal: m.subtotal, paid_back: m.paid_back,
+      is_me: String(m.user_id) === String(session.get()?.user?.id),
+      lines: m.lines.map((l) => ({
+        menu_item_id: String(l.item_id), name: loc(l.item_name), qty: l.quantity, unit_price: l.unit_price, subtotal: l.subtotal,
+        option_ids: l.option_ids, options_label: l.options_label ? loc(l.options_label) : '', note: l.note, available: l.available,
+      })),
+    })),
+  };
+}
+const gpath = (code) => `/groups/${encodeURIComponent(code)}`;
+export async function groupCreate(restaurant_id, name) {
+  return toGroup(await http('POST', '/groups', { vendor_id: Number(restaurant_id), name: name || null }));
+}
+export async function groupGet(code) { return toGroup(await http('GET', gpath(code))); }
+export async function groupsMine() { return (await http('GET', '/groups')).map(toGroup); }
+export async function groupJoin(code, name) { return toGroup(await http('POST', `${gpath(code)}/join`, { name: name || null })); }
+export async function groupSetItems(code, lines) {
+  const items = lines.map((l) => ({ item_id: Number(l.menu_item_id), quantity: l.qty, option_ids: l.option_ids || [], note: String(l.note || '').slice(0, 60) }));
+  return toGroup(await http('PUT', `${gpath(code)}/items`, { items }));
+}
+export async function groupLeave(code) { await http('POST', `${gpath(code)}/leave`); return { ok: true }; }
+export async function groupCancel(code) { return toGroup(await http('POST', `${gpath(code)}/cancel`)); }
+export async function groupCheckout(code) { return toGroup(await http('POST', `${gpath(code)}/checkout`, {})); }
+export async function groupPaidBack(code, user_id, paid) {
+  return toGroup(await http('PUT', `${gpath(code)}/members/${encodeURIComponent(user_id)}/paid-back`, { paid_back: paid }));
 }

@@ -74,8 +74,10 @@ export function LangSwitch({ light = false } = {}) {
 }
 
 // 紫色頂列：back＝是否有返回鍵
-export function TopBar({ title, back = false }) {
-  return `<header class="hdr">${back ? `<button type="button" class="back" data-action="back" aria-label="${esc(t('a11y.back'))}">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1>${LangSwitch()}</header>`;
+// back：上一層頁面的路由（例如攤位頁是 'home'）。按了一定回到那一頁，不是瀏覽器的「上一頁」
+// （加入購物車後會回到攤位頁，瀏覽器的上一頁會是剛剛的品項頁）
+export function TopBar({ title, back = '' }) {
+  return `<header class="hdr">${back ? `<button type="button" class="back" data-action="back" data-to="${esc(back)}" aria-label="${esc(t('a11y.back'))}">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1>${LangSwitch()}</header>`;
 }
 
 // 顧客端底部三個分頁；訂單分頁上的黃色數字＝進行中的訂單數
@@ -292,7 +294,7 @@ export function KitchenTicket(o, isNew = false) {
       <span class="code">${codeHtml(o.pickup_number)}</span><div class="stat"><b>${esc(t('admin.chip.' + col))}</b></div></div>
     <div class="perf"></div>
     ${sched}
-    <ul class="kt__items">${o.items.map((i) => `<li><span class="q">${esc(i.qty)}</span><span>${esc(i.name)}${i.options_label ? `<small class="lopt">${esc(i.options_label)}</small>` : ''}</span></li>`).join('')}</ul>
+    <ul class="kt__items">${o.items.map((i) => `<li><span class="q">${esc(i.qty)}</span><span>${i.for_name ? `<small class="lfor">${esc(i.for_name)}</small>` : ''}${esc(i.name)}${i.options_label ? `<small class="lopt">${esc(i.options_label)}</small>` : ''}</span></li>`).join('')}</ul>
     ${o.note ? `<p class="kt__note">${esc(t('admin.note', { note: o.note }))}</p>` : ''}
     <div class="kt__foot"><b>${money(o.total)}</b><span>${esc(paymentText(o))}</span></div>
     <div class="kt__actions">${acts.map(([st, key, to]) => Button({ label: t(key), style: st, block: true, action: 'order-status', data: { id: o.id, to, no: o.pickup_number, ...(to === 'cancelled' && o.payment_status === 'paid' ? { refund: o.total } : {}) } })).join('')}</div>

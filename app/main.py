@@ -14,6 +14,7 @@ from app.core.cache import Cache, get_redis
 from app.core.config import Settings, get_settings
 from app.core.db import DB_CONNECTIONS, get_engine
 from app.core.errors import AppError
+from app.groups.router import router as groups_router
 from app.menu.router import router as menu_router
 from app.orders.router import router as orders_router
 from app.payments.router import router as payments_router
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix="/api")
     app.include_router(menu_router, prefix="/api")
     app.include_router(orders_router, prefix="/api")
+    app.include_router(groups_router, prefix="/api")
     app.include_router(payments_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(uploads_router, prefix="/api")

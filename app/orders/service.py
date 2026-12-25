@@ -12,12 +12,13 @@ from app.core.errors import (
     ForbiddenError,
     NotFoundError,
 )
+from app.groups import repo as groups_repo
 from app.menu import repo as menu_repo
 from app.menu.models import MenuItem
 from app.orders import repo
 from app.orders.models import Order, OrderItem
 from app.orders.pickup import check_pickup_time
-from app.orders.schemas import OrderCreate, OrderItemRead, OrderRead
+from app.orders.schemas import OrderCreate, OrderItemCreate, OrderItemRead, OrderRead
 from app.orders.states import ALLOWED_TRANSITIONS, OrderStatus
 from app.payments import refunds
 from app.payments import repo as payments_repo
@@ -40,7 +41,7 @@ def _can_see(user: User, order: Order) -> bool:
     )
 
 
-def _pick_options(
+def pick_options(
     menu_item: MenuItem, option_ids: Sequence[str]
 ) -> list[dict[str, Any]]:
     """Checks the add-ons picked for one order line against the item's option groups.
@@ -82,14 +83,31 @@ def _pick_options(
 
 
 def create_order(session: Session, user: User, data: OrderCreate) -> Order:
-    # The same item with the same add-ons and note, listed twice, becomes one line
-    # with the quantities added up
-    quantities: dict[tuple[int, tuple[str, ...], str], int] = {}
-    for line in data.items:
-        key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note)
+    order = place_order(
+        session, user, [(line, None) for line in data.items], data.pickup_time
+    )
+    session.commit()
+    return order
+
+
+def place_order(
+    session: Session,
+    user: User,
+    lines_in: Sequence[tuple[OrderItemCreate, str | None]],
+    requested_pickup: datetime | None,
+) -> Order:
+    """Checks the lines against the menu and adds the order, without committing.
+
+    Each line comes with the group member it is for (None on an ordinary order).
+    """
+    # The same item with the same add-ons and note, listed twice (for the same
+    # person), becomes one line with the quantities added up
+    quantities: dict[tuple[int, tuple[str, ...], str, str | None], int] = {}
+    for line, for_name in lines_in:
+        key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note, for_name)
         quantities[key] = quantities.get(key, 0) + line.quantity
 
-    item_ids = {item_id for item_id, _, _ in quantities}
+    item_ids = {item_id for item_id, _, _, _ in quantities}
     menu_items = {m.id: m for m in menu_repo.get_many(session, item_ids)}
     for item_id in item_ids:
         menu_item = menu_items.get(item_id)
@@ -107,15 +125,15 @@ def create_order(session: Session, user: User, data: OrderCreate) -> Order:
     if vendor is None or not vendor.is_accepting_orders:
         raise ConflictError("This vendor is not taking orders right now")
     pickup_time = None
-    if data.pickup_time is not None:
+    if requested_pickup is not None:
         if not vendor.allow_scheduled_pickup:
             raise ConflictError("This vendor does not take booked pickups")
-        pickup_time = check_pickup_time(data.pickup_time, periods=vendor.pickup_hours)
+        pickup_time = check_pickup_time(requested_pickup, periods=vendor.pickup_hours)
 
     lines = []
-    for (item_id, option_ids, note), quantity in quantities.items():
+    for (item_id, option_ids, note, for_name), quantity in quantities.items():
         menu_item = menu_items[item_id]
-        options = _pick_options(menu_item, option_ids)
+        options = pick_options(menu_item, option_ids)
         # unit_price is copied now so later menu price changes do not alter this order
         unit_price = menu_item.price + sum(o["price_delta"] for o in options)
         lines.append(
@@ -125,6 +143,7 @@ def create_order(session: Session, user: User, data: OrderCreate) -> Order:
                 unit_price=unit_price,
                 options=options,
                 note=note,
+                for_name=for_name,
             )
         )
     order = Order(
@@ -133,9 +152,7 @@ def create_order(session: Session, user: User, data: OrderCreate) -> Order:
         items=lines,
         pickup_time=pickup_time,
     )
-    repo.add(session, order)
-    session.commit()
-    return order
+    return repo.add(session, order)
 
 
 def get_order(
@@ -254,7 +271,7 @@ def choose_pay_at_pickup(session: Session, user: User, order_id: int) -> Order:
     return order
 
 
-def _options_label(options: list[dict[str, Any]]) -> dict[str, str] | None:
+def options_label(options: list[dict[str, Any]]) -> dict[str, str] | None:
     if not options:
         return None
     return {
@@ -276,6 +293,8 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
         ).items()
     }
 
+    group_codes = groups_repo.codes_by_order(session, [o.id for o in orders])
+
     result = []
     for order in orders:
         lines = [
@@ -287,8 +306,9 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
                 unit_price=item.unit_price,
                 subtotal=item.quantity * item.unit_price,
                 option_ids=[option["id"] for option in item.options],
-                options_label=_options_label(item.options),
+                options_label=options_label(item.options),
                 note=item.note,
+                for_name=item.for_name,
             )
             for item in sorted(order.items, key=lambda i: i.id)
         ]
@@ -308,6 +328,7 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
                 accepted_at=order.accepted_at,
                 ready_at=order.ready_at,
                 picked_up_at=order.picked_up_at,
+                group_code=group_codes.get(order.id),
             )
         )
     return result

@@ -99,7 +99,8 @@ function outOrder(d, o) {
     total: o.total, note: loc(o.note), pickup_type: o.pickup_type, pickup_time: o.pickup_time,
     // 假資料沒有備餐時間：建議開始做＝取餐前 10 分鐘
     start_by: o.pickup_time ? iso(new Date(Date.parse(o.pickup_time) - 10 * 60000)) : null,
-    items: o.items.map((i) => ({ menu_item_id: i.menu_item_id, name: loc(i.name), qty: i.qty, unit_price: i.unit_price, subtotal: i.subtotal, options_label: loc(i.options_label), option_ids: i.option_ids || [], note: i.note || '' })),
+    items: o.items.map((i) => ({ menu_item_id: i.menu_item_id, name: loc(i.name), qty: i.qty, unit_price: i.unit_price, subtotal: i.subtotal, options_label: loc(i.options_label), option_ids: i.option_ids || [], note: i.note || '', for_name: i.for_name || null })),
+    group_code: (d.groups ?? []).find((g) => g.order_id === o.id)?.code ?? null,
     created_at: o.created_at, estimated_ready_at: o.estimated_ready_at,
     queue_ahead: isActive(o) ? ahead : 0, status_history: o.status_history,
   };
@@ -195,7 +196,7 @@ export async function createOrder({ restaurant_id, items, pickup_type = 'asap', 
     return {
       menu_item_id: mi.id, name: mi.name, qty: l.qty, unit_price, subtotal: unit_price * l.qty, option_ids: l.option_ids || [],
       options_label: chosen.length ? { zh: chosen.map((c) => c.label.zh).join('、'), en: chosen.map((c) => c.label.en).join(', ') } : null,
-      note: l.note || '',
+      note: l.note || '', for_name: l.for_name || null,
     };
   });
   const notes = lines.filter((l) => l.note).map((l) => l.note).join(' / ');
@@ -428,4 +429,150 @@ export async function platformSetRestaurantStatus(id, status) {
 export async function uploadImage(file) {
   const canvas = await shrinkImage(file, 720);
   return { url: canvas.toDataURL('image/jpeg', 0.78) };
+}
+
+// ======================= 團購（假資料） =======================
+// 只有一台瀏覽器、一個人，所以開團時會有一位「示範同學」自己加入、點一樣東西，看得出多人分帳的樣子
+const DEMO_FRIEND = 'demo-friend';
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const en = () => getLang() === 'en';
+const groupErr = (zh, enMsg) => fail(en() ? enMsg : zh);
+const myName = () => { const u = me(); return u.role === 'customer' ? String(u.student_id || '112012345') : loc(USERS[u.role].first_name); };
+const defaultIds = (mi) => mi.option_groups.filter((g) => g.required && g.choices.length).map((g) => `${g.id}:${g.choices[0].id}`);
+function priceLine(mi, l) {
+  const chosen = mi ? mi.option_groups.flatMap((g) => g.choices.filter((c) => (l.option_ids || []).includes(`${g.id}:${c.id}`))) : [];
+  const unit_price = (mi?.price ?? 0) + chosen.reduce((s, c) => s + c.price_delta, 0);
+  return {
+    menu_item_id: l.menu_item_id, name: mi ? loc(mi.name) : '', qty: l.qty, unit_price, subtotal: unit_price * l.qty,
+    option_ids: l.option_ids || [], options_label: chosen.map((c) => loc(c.label)).join(en() ? ', ' : '、'), note: l.note || '',
+    available: !!mi && mi.is_available !== false && !mi.is_sold_out,
+  };
+}
+function outGroup(d, g) {
+  const uid = me().id;
+  const mine = g.members.some((m) => m.user_id === uid);
+  const r = findRestaurant(d, g.restaurant_id);
+  const order = g.order_id ? d.orders.find((o) => o.id === g.order_id) : null;
+  if (order) tick(order);
+  const items = d.menus[g.restaurant_id].items;
+  const members = !mine ? [] : g.members.map((m) => {
+    const lines = order
+      ? order.items.filter((i) => i.for_name === m.name).map((i) => ({ ...priceLine(null, i), name: loc(i.name), unit_price: i.unit_price, subtotal: i.subtotal, options_label: loc(i.options_label) || '', available: true }))
+      : m.lines.map((l) => priceLine(items.find((i) => i.id === l.menu_item_id), l));
+    return { user_id: m.user_id, name: m.name, is_host: m.user_id === g.host_id, is_me: m.user_id === uid, lines, subtotal: lines.reduce((s, l) => s + l.subtotal, 0), paid_back: !!m.paid_back };
+  });
+  const status = { pending_payment: 'confirming', paid: 'confirming', accepted: 'preparing', preparing: 'preparing', ready: 'ready', picked_up: 'picked_up', cancelled: 'cancelled' };
+  return {
+    code: g.code, status: g.status, created_at: g.created_at, restaurant_id: g.restaurant_id, restaurant_name: loc(r.name),
+    host_name: g.members.find((m) => m.user_id === g.host_id).name, is_host: g.host_id === uid, joined: mine,
+    members, total: members.reduce((s, m) => s + m.subtotal, 0),
+    order_id: mine ? g.order_id : null, order_status: order && mine ? status[order.status] : null,
+  };
+}
+function findGroup(d, code) {
+  return (d.groups ?? []).find((g) => g.code === String(code || '').trim().toUpperCase()) ?? groupErr('找不到這個團購代碼', 'No group with that code');
+}
+const openOnly = (g) => {
+  if (g.status === 'submitted') groupErr('這個團購已經結帳了', 'This group has already checked out');
+  if (g.status === 'cancelled') groupErr('這個團購已經取消了', 'This group was cancelled');
+};
+const hostOnly = (g) => { if (g.host_id !== me().id) groupErr('只有開團的人可以這樣做', 'Only the person who started the group can do this'); };
+export async function groupCreate(restaurant_id, name) {
+  await sleep();
+  const d = db();
+  const r = findRestaurant(d, restaurant_id);
+  if (!r.is_open || !r.is_accepting_orders) groupErr('這家餐廳目前暫停接單', 'This restaurant is not taking orders right now');
+  d.groups ??= [];
+  let code;
+  do { code = Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join(''); } while (d.groups.some((g) => g.code === code));
+  const first = d.menus[restaurant_id].items.find((i) => i.is_available !== false && !i.is_sold_out);
+  const g = {
+    code, restaurant_id, host_id: me().id, status: 'open', order_id: null, created_at: iso(),
+    members: [
+      { user_id: me().id, name: (name || myName()).slice(0, 20), lines: [], paid_back: false },
+      { user_id: DEMO_FRIEND, name: en() ? 'Sample friend' : '示範同學', lines: first ? [{ menu_item_id: first.id, qty: 1, option_ids: defaultIds(first), note: '' }] : [], paid_back: false },
+    ],
+  };
+  d.groups.push(g);
+  save(d);
+  return outGroup(d, g);
+}
+export async function groupGet(code) { await sleep(60); const d = db(); return outGroup(d, findGroup(d, code)); }
+export async function groupsMine() {
+  await sleep(60);
+  const d = db();
+  const uid = me().id;
+  return (d.groups ?? []).filter((g) => g.members.some((m) => m.user_id === uid)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((g) => outGroup(d, g));
+}
+export async function groupJoin(code, name) {
+  await sleep();
+  const d = db();
+  const g = findGroup(d, code);
+  if (!g.members.some((m) => m.user_id === me().id)) {
+    openOnly(g);
+    let n = (name || myName()).slice(0, 20);
+    for (let i = 2; g.members.some((m) => m.name === n); i++) n = `${(name || myName()).slice(0, 17)} ${i}`;
+    g.members.push({ user_id: me().id, name: n, lines: [], paid_back: false });
+    save(d);
+  }
+  return outGroup(d, g);
+}
+export async function groupSetItems(code, lines) {
+  await sleep(80);
+  const d = db();
+  const g = findGroup(d, code);
+  const m = g.members.find((x) => x.user_id === me().id) ?? groupErr('請先加入團購', 'Join the group first');
+  openOnly(g);
+  const items = d.menus[g.restaurant_id].items;
+  for (const l of lines) {
+    const mi = items.find((i) => i.id === l.menu_item_id) ?? groupErr('品項不在這家的菜單上', 'That item is not on this menu');
+    if (mi.is_sold_out || mi.is_available === false) groupErr(`已售完：${loc(mi.name)}`, `Sold out: ${loc(mi.name)}`);
+  }
+  m.lines = lines.map((l) => ({ menu_item_id: l.menu_item_id, qty: l.qty, option_ids: l.option_ids || [], note: l.note || '' }));
+  save(d);
+  return outGroup(d, g);
+}
+export async function groupLeave(code) {
+  await sleep();
+  const d = db();
+  const g = findGroup(d, code);
+  openOnly(g);
+  if (g.host_id === me().id) groupErr('開團的人不能退出，可以取消團購', 'The host cannot leave; cancel the group instead');
+  g.members = g.members.filter((m) => m.user_id !== me().id);
+  save(d);
+  return { ok: true };
+}
+export async function groupCancel(code) {
+  await sleep();
+  const d = db();
+  const g = findGroup(d, code);
+  hostOnly(g); openOnly(g);
+  g.status = 'cancelled';
+  save(d);
+  return outGroup(d, g);
+}
+export async function groupCheckout(code) {
+  const d0 = db();
+  const g0 = findGroup(d0, code);
+  hostOnly(g0); openOnly(g0);
+  const items = g0.members.flatMap((m) => m.lines.map((l) => ({ ...l, for_name: m.name })));
+  if (!items.length) groupErr('還沒有人點東西', 'Nobody in the group has added anything yet');
+  const order = await createOrder({ restaurant_id: g0.restaurant_id, items });
+  const d = db();
+  const g = findGroup(d, code);
+  g.status = 'submitted';
+  g.order_id = order.id;
+  save(d);
+  return outGroup(d, g);
+}
+export async function groupPaidBack(code, user_id, paid) {
+  await sleep(60);
+  const d = db();
+  const g = findGroup(d, code);
+  hostOnly(g);
+  if (g.status !== 'submitted') groupErr('結帳之後才能記錄誰還錢了', 'Paying back is tracked after the group checks out');
+  const m = g.members.find((x) => x.user_id === user_id) ?? groupErr('找不到這位團員', 'Member not found');
+  m.paid_back = !!paid;
+  save(d);
+  return outGroup(d, g);
 }
