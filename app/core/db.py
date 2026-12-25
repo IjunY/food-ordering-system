@@ -1,11 +1,24 @@
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import Request
+from fastapi import Depends, Request
 from sqlalchemy import Engine, MetaData, create_engine
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import DeclarativeBase, Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
+from app.core.errors import ServiceUnavailableError
+
+# Database connections each running copy of the app may open, and so also how many
+# requests may use the database at the same time (see get_db_slot). All copies
+# together have to stay under Postgres's own limit (max_connections, 100 by default).
+DB_CONNECTIONS = 15
+
+# How long a request waits for its turn before it gets a 503
+SLOT_WAIT_SECONDS = 30.0
 
 
 # The parent class of every schema
@@ -30,12 +43,59 @@ def get_database_url(settings: Settings) -> URL:
 
 def get_engine(settings: Settings) -> Engine:
     # The connection between code and the database
-    return create_engine(url=get_database_url(settings), pool_pre_ping=True)
+    return create_engine(
+        url=get_database_url(settings),
+        pool_pre_ping=True,
+        pool_size=DB_CONNECTIONS,
+        max_overflow=0,
+    )
 
 
-def get_db(request: Request) -> Iterator[Session]:
+async def get_db_slot(request: Request) -> AsyncIterator[None]:
+    """One of the DB_CONNECTIONS turns to use the database, held until the endpoint's
+    result is ready to send.
+
+    FastAPI runs each dependency, the endpoint and the check of its result on threads
+    from a shared pool (40), and the request waits for a free thread before each one,
+    still holding its connection. Without turns, a rush left every thread waiting for
+    a connection and every connection waiting for a thread, and the app froze until it
+    was restarted. With them, a request that got this far always finds a free
+    connection, so no thread ever waits for one.
+
+    async on purpose: waiting here takes neither a thread nor a connection.
+    """
+    slots: asyncio.Semaphore = request.app.state.db_slots
+    try:
+        async with asyncio.timeout(SLOT_WAIT_SECONDS):
+            await slots.acquire()
+    except TimeoutError as exc:
+        raise ServiceUnavailableError("The server is busy. Please try again.") from exc
+    try:
+        yield
+    finally:
+        slots.release()
+
+
+# scope="function": closes before the response is sent, so a slow download or the
+# email sent after a response does not keep the turn and the connection
+def get_db(
+    request: Request,
+    _slot: Annotated[None, Depends(get_db_slot, scope="function")],
+) -> Iterator[Session]:
 
     # create session when api endpoint is called
     with request.app.state.session_factory() as session:
         # Hands over the session and pause
         yield session
+
+
+async def run_with_db[T](request: Request, work: Callable[[Session], T]) -> T:
+    """Runs work(session) with its own turn and session, for async endpoints that only
+    sometimes need the database (get_db would take a turn on every request)."""
+
+    def run() -> T:
+        with request.app.state.session_factory() as session:
+            return work(session)
+
+    async with asynccontextmanager(get_db_slot)(request):
+        return await run_in_threadpool(run)

@@ -1,6 +1,8 @@
 // 元件（紫色取餐券版，設計規則見根目錄 DESIGN.md）。參數名稱沿用 API 欄位（restaurant.name、order.status…）。
 import { t, getLang } from './i18n.js';
 import { icon } from './icons.js';
+import { tagsOf, tagsText, tagText } from './diet.js';
+import { cart, cartCount } from './store.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // 兩種價格寫法：合計、按鈕上的金額、訂單紀錄用「NT$」；單價用「$」
@@ -79,8 +81,10 @@ export function TopBar({ title, back = false }) {
 // 顧客端底部三個分頁；訂單分頁上的黃色數字＝進行中的訂單數
 export const navState = { activeOrders: 0 };
 export function BottomNav({ active }) {
-  const tabs = [['home', 'nav.home', 'store'], ['orders', 'nav.orders', 'ticket'], ['profile', 'nav.profile', 'user']];
-  return `<nav class="tabbar" aria-label="${esc(t('app.name'))}">${tabs.map(([k, key, ic]) => `<a href="#${k}"${k === active ? ' aria-current="page"' : ''}>${icon(ic)}${esc(t(key))}${k === 'orders' && navState.activeOrders ? `<span class="badge">${navState.activeOrders}</span>` : ''}</a>`).join('')}</nav>`;
+  const tabs = [['home', 'nav.home', 'store'], ['cart', 'nav.cart', 'bag'], ['orders', 'nav.orders', 'ticket'], ['profile', 'nav.profile', 'user']];
+  // 角標：購物車＝件數（可能好幾家），我的訂單＝進行中的張數
+  const badge = { cart: cartCount(cart.get()), orders: navState.activeOrders };
+  return `<nav class="tabbar" aria-label="${esc(t('app.name'))}">${tabs.map(([k, key, ic]) => `<a href="#${k}"${k === active ? ' aria-current="page"' : ''}>${icon(ic)}${esc(t(key))}${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>`;
 }
 
 export function Tabs(items, { sticky = false, label = '', area = false } = {}) {
@@ -101,11 +105,15 @@ export function OptRow({ label, sub = '', ic = 'card', selected, action, data })
   </button>`;
 }
 
-export function QtyStepper({ qty, action, data, small = false, min = 0, max = Infinity }) {
-  return `<span class="step${small ? ' step--sm' : ''}">
-    <button type="button"${actionAttr(action)} data-delta="-1"${dataAttrs(data)} aria-label="${esc(t('a11y.decrease'))}"${qty <= min ? ' disabled' : ''}>${icon('minus')}</button>
+// name＝品項名稱：列表裡有好幾組加減鈕時，螢幕報讀才知道是哪一個（「減少 炭烤雞腿飯」）
+export function QtyStepper({ qty, action, data, small = false, min = 0, max = Infinity, name = '' }) {
+  const dec = name ? t('a11y.decrease_item', { name }) : t('a11y.decrease');
+  const inc = name ? t('a11y.increase_item', { name }) : t('a11y.increase');
+  const label = name ? t('a11y.qty_of', { name, n: qty }) : t('a11y.qty', { n: qty });
+  return `<span class="step${small ? ' step--sm' : ''}" role="group" aria-label="${esc(label)}">
+    <button type="button"${actionAttr(action)} data-delta="-1"${dataAttrs(data)} aria-label="${esc(dec)}"${qty <= min ? ' disabled' : ''}>${icon('minus')}</button>
     <output aria-live="polite">${qty}</output>
-    <button type="button"${actionAttr(action)} data-delta="1"${dataAttrs(data)} aria-label="${esc(t('a11y.increase'))}"${qty >= max ? ' disabled' : ''}>${icon('plus')}</button>
+    <button type="button"${actionAttr(action)} data-delta="1"${dataAttrs(data)} aria-label="${esc(inc)}"${qty >= max ? ' disabled' : ''}>${icon('plus')}</button>
   </span>`;
 }
 
@@ -133,7 +141,9 @@ export function Note({ text, kind = '', ic = kind === 'err' ? 'alert' : kind ===
 export function Photo({ url, alt = '', kind = 'thumb', cls = '' }) {
   const caption = kind === 'thumb' || kind === 'mini' ? '' : `<span class="phl">${esc(t('photo.none'))}</span>`;
   const inner = url ? `<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" decoding="async">` : `${icon('photo')}${caption}`;
-  return `<span class="photo photo--${kind}${url ? '' : ' is-empty'}${cls ? ' ' + cls : ''}" data-slot="${kind}" data-alt="${esc(alt)}">${inner}</span>`;
+  // 沒有照片又只是裝飾（alt 空白）的框：螢幕報讀不要每張卡片都唸一次「照片」
+  const hide = !url && !alt ? ' aria-hidden="true"' : '';
+  return `<span class="photo photo--${kind}${url ? '' : ' is-empty'}${cls ? ' ' + cls : ''}" data-slot="${kind}" data-alt="${esc(alt)}"${hide}>${inner}</span>`;
 }
 
 // 後台上傳欄位：預覽＋上傳／更換＋移除；name＝送出時的欄位（image_url、cover_image_url）
@@ -190,28 +200,50 @@ export function Pass(o, { mode = 'mini', href = '', extra = '', snapping = false
 }
 
 // 攤位卡（首頁兩欄）：cartN＝購物車裡這家的件數
-export function StallCard(r, cartN = 0) {
+// hits：搜尋時符合關鍵字的品項 [{id, name, price}]，列在卡片下面，點了直接進品項頁
+// （連結不能放在 <a> 裡，所以放在卡片外面）
+const MAX_HITS = 3;
+export function StallCard(r, cartN = 0, hits = []) {
   const open = r.is_open && r.is_accepting_orders !== false;
   const state = open
     ? `<span class="on">${esc(t('home.open'))}</span>`
     : `<span class="off">${esc(r.is_open ? t('restaurant.paused') : t('wait.closed'))}</span>`;
   const side = cartN ? `<span class="cartn">${esc(t('home.in_cart', { n: cartN }))}</span>` : open ? `<span class="wait">${esc(t('wait.minutes', { n: r.wait_minutes }))}</span>` : '';
-  return `<li><a class="scard${open ? '' : ' closed'}" href="#r-${esc(r.id)}" style="--sc:${tint(r.id)}">
+  const more = hits.length - MAX_HITS;
+  const hitList = hits.length ? `<ul class="hits" aria-label="${esc(t('home.hits', { name: r.name }))}">
+    ${hits.slice(0, MAX_HITS).map((d) => `<li><a href="#item-${esc(r.id)}-${esc(d.id)}"><span class="hn">${esc(d.name)}</span><span class="hp">${unit(d.price)}</span></a></li>`).join('')}
+    ${more > 0 ? `<li><a class="more" href="#r-${esc(r.id)}">${esc(t('home.hits_more', { n: more }))}</a></li>` : ''}
+  </ul>` : '';
+  return `<li${hits.length ? ' class="has-hits"' : ''}><a class="scard${open ? '' : ' closed'}" href="#r-${esc(r.id)}" style="--sc:${tint(r.id)}">
     ${Photo({ url: r.image_url, alt: '', kind: 'card' })}
     <span class="body"><span class="nm">${esc(r.name)}</span><span class="mt">${esc(r.location)}</span><span class="mt">${esc(r.opening_hours_label)}</span>
       <span class="st">${state}${side}</span></span>
-  </a></li>`;
+  </a>${hitList}</li>`;
 }
 
-// 品項卡（菜單兩欄）：整張卡是一顆按鈕，點了進品項頁
-export function ItemCard(item, rid, { inCart = 0, canOrder = true } = {}) {
+// 品項卡（菜單兩欄）：整張卡是連結，點了進品項頁（選規格、寫備註）
+// quickQty＝購物車裡這個品項「預設規格、沒備註」那一行的份數；不是 null 就在卡片右下角放加減鈕
+// （按鈕不能放在 <a> 裡，所以放在卡片外面、用定位疊上去）
+export function ItemCard(item, rid, { inCart = 0, canOrder = true, quickQty = null } = {}) {
   const sold = item.is_sold_out || item.is_available === false;
-  const label = `${item.name}, ${unit(item.price)}${sold ? ', ' + t('menu.sold_out') : ''}${inCart ? ', ' + t('menu.in_cart', { n: inCart }) : ''}`;
-  return `<li><a class="icard${sold ? ' out' : ''}" href="#item-${esc(rid)}-${esc(item.id)}" aria-label="${esc(label)}">
+  const quick = quickQty != null && canOrder && !sold;
+  const tags = tagsOf(item);
+  const label = `${item.name}, ${unit(item.price)}${tags.length ? ', ' + tagsText(tags) : ''}${sold ? ', ' + t('menu.sold_out') : ''}${inCart ? ', ' + t('menu.in_cart', { n: inCart }) : ''}`;
+  const data = { rid, iid: item.id };
+  const ctl = !quick ? ''
+    : quickQty > 0 ? `<span class="qadd">${QtyStepper({ qty: quickQty, action: 'quick-add', data, small: true, max: 20, name: item.name })}</span>`
+    : `<span class="qadd"><button type="button" class="add" data-action="quick-add" data-delta="1"${dataAttrs(data)} aria-label="${esc(t('menu.quick_add', { name: item.name }))}">${icon('plus')}</button></span>`;
+  return `<li class="iwrap"><a class="icard${sold ? ' out' : ''}" href="#item-${esc(rid)}-${esc(item.id)}" aria-label="${esc(label)}">
     <span class="iimg">${Photo({ url: item.image_url, alt: '', kind: 'card' })}${sold ? `<span class="sold">${esc(t('menu.sold_out'))}</span>` : ''}${inCart ? `<span class="incart">${esc(t('menu.in_cart', { n: inCart }))}</span>` : ''}</span>
-    <span class="ibody"><span class="nm">${esc(item.name)}</span>
-      <span class="ifoot"><span class="p">${unit(item.price)}</span>${sold || !canOrder ? '' : `<span class="add" aria-hidden="true">${icon('plus')}</span>`}</span></span>
-  </a></li>`;
+    <span class="ibody"><span class="nm">${esc(item.name)}</span>${DietTags(tags, { small: true })}
+      <span class="ifoot"><span class="p">${unit(item.price)}</span>${sold || !canOrder || quick ? '' : `<span class="add" aria-hidden="true">${icon('plus')}</span>`}</span></span>
+  </a>${ctl}</li>`;
+}
+
+// 飲食標示小標籤（素、辣、含花生…）。沒有標示就什麼都不放，版面跟原本一樣
+export function DietTags(tags, { small = false } = {}) {
+  if (!tags.length) return '';
+  return `<span class="chips dtags${small ? ' dtags--sm' : ''}">${tags.map((x) => `<span class="dt-${esc(x)}">${esc(tagText(x))}</span>`).join('')}</span>`;
 }
 
 export const optionsText = (labels) => labels.filter(Boolean).join(t('fmt.list_sep'));

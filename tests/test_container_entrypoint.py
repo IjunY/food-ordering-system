@@ -56,6 +56,13 @@ def test_dockerfile_cmd_loads_the_app(container_env: None) -> None:
     assert isinstance(loaded, FastAPI), f"{target!r} did not produce a FastAPI app"
 
 
+def test_compose_starts_the_app_like_the_dockerfile() -> None:
+    # docker-compose.yml replaces the entrypoint for the app's copies, which drops the
+    # Dockerfile's CMD, so it repeats the command. This keeps the two the same.
+    compose = (DOCKERFILE.parent / "docker-compose.yml").read_text()
+    assert f"command: {json.dumps(_dockerfile_cmd())}\n" in compose
+
+
 ENTRYPOINT_SCRIPT = DOCKERFILE.parent / "scripts" / "docker-entrypoint.sh"
 
 

@@ -13,6 +13,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.16.1",
     "pyjwt>=2.10",
+    "redis>=6",
     "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.54.0",
 ]
@@ -32,6 +33,7 @@ addopts = "-ra --strict-markers"
 
 [dependency-groups]
 dev = [
+    "fakeredis>=2.42.0",
     "httpx>=0.28.1",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",

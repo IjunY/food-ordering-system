@@ -22,12 +22,13 @@ def list_orders(
     session: DbSession,
     user: CurrentUser,
     mine: bool = False,
-    status_filter: Annotated[OrderStatus | None, Query(alias="status")] = None,
+    # Can be repeated: ?status=preparing&status=ready lists orders in either one
+    status_filter: Annotated[list[OrderStatus] | None, Query(alias="status")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[OrderRead]:
     orders = service.list_orders(
-        session, user, mine=mine, status=status_filter, limit=limit, offset=offset
+        session, user, mine=mine, statuses=status_filter, limit=limit, offset=offset
     )
     return service.to_read(session, orders)
 

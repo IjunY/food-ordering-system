@@ -113,7 +113,7 @@ export const REPORTS = {
 // 開機時的示範訂單：接單看板上已經有幾張單，顧客也有幾筆歷史訂單
 export function seedOrders() {
   const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
-  const line = (menu_item_id, name, qty, unit_price, options_label = null) => ({ menu_item_id, name, qty, unit_price, subtotal: qty * unit_price, options_label });
+  const line = (menu_item_id, name, qty, unit_price, options_label = null, option_ids = []) => ({ menu_item_id, name, qty, unit_price, subtotal: qty * unit_price, options_label, option_ids });
   const hist = (...pairs) => pairs.map(([status, min]) => ({ status, at: ago(min) }));
   const base = { pickup_type: 'asap', pickup_time: null, auto: false, payment_confirmed: true };
   const beef = { zh: '炙燒骰子牛牛丼套餐', en: 'Seared Diced Beef Bowl Set' };
@@ -132,10 +132,10 @@ export function seedOrders() {
     { ...base, id: 'o34', pickup_number: 'A034', restaurant_id: 'r1', user_id: 'u5', status: 'pending_payment', payment_method: 'cash_on_pickup', payment_status: 'unpaid', created_at: ago(1), estimated_ready_at: ago(-10),
       items: [line('b2', cutlet, 1, 90), line('b4', chicken, 1, 100)], total: 190, note: { zh: '飯少一點', en: 'Less rice' }, status_history: [] },
     { ...base, id: 'h1', pickup_number: 'B112', restaurant_id: 'r6', user_id: 'u1', status: 'picked_up', payment_method: 'line_pay', payment_status: 'paid', created_at: ago(60 * 19), estimated_ready_at: ago(60 * 19 - 12),
-      items: [line('s1', { zh: '牛肉乾拌麵', en: 'Dry Beef Noodles' }, 1, 85), line('s2', { zh: '燙青菜', en: 'Blanched Greens' }, 1, 40)], total: 125, note: null, status_history: hist(['paid', 1140], ['ready', 1128], ['picked_up', 1120]) },
+      items: [line('s1', { zh: '牛肉乾拌麵', en: 'Dry Beef Noodles' }, 1, 85, null, ['cutlery:yes']), line('s2', { zh: '燙青菜', en: 'Blanched Greens' }, 1, 40, null, ['cutlery:yes'])], total: 125, note: null, status_history: hist(['paid', 1140], ['ready', 1128], ['picked_up', 1120]) },
     { ...base, id: 'h2', pickup_number: 'C087', restaurant_id: 'r5', user_id: 'u1', status: 'picked_up', payment_method: 'apple_pay', payment_status: 'paid', created_at: ago(60 * 52), estimated_ready_at: ago(60 * 52 - 8),
-      items: [line('d7', { zh: '鮮百香綠茶', en: 'Passion Fruit Green Tea' }, 1, 45, { zh: '少冰、半糖', en: 'Less ice, Half sugar' }), line('d15', { zh: '香蕉牛奶', en: 'Banana Milk' }, 1, 55)], total: 100, note: null, status_history: hist(['paid', 3120], ['picked_up', 3110]) },
+      items: [line('d7', { zh: '鮮百香綠茶', en: 'Passion Fruit Green Tea' }, 1, 45, { zh: '少冰、半糖', en: 'Less ice, Half sugar' }, ['ice:less', 'sugar:half']), line('d15', { zh: '香蕉牛奶', en: 'Banana Milk' }, 1, 55, null, ['ice:regular'])], total: 100, note: null, status_history: hist(['paid', 3120], ['picked_up', 3110]) },
     { ...base, id: 'h3', pickup_number: 'D020', restaurant_id: 'r4', user_id: 'u1', status: 'cancelled', payment_method: 'credit_card', payment_status: 'paid', created_at: ago(60 * 96), estimated_ready_at: ago(60 * 96 - 10),
-      items: [line('j4', { zh: '招牌叉燒拉麵', en: 'Signature Chashu Ramen' }, 1, 90, { zh: '豚骨', en: 'Tonkotsu (pork bone)' })], total: 90, note: null, status_history: hist(['paid', 5760], ['cancelled', 5755]) },
+      items: [line('j4', { zh: '招牌叉燒拉麵', en: 'Signature Chashu Ramen' }, 1, 90, { zh: '豚骨', en: 'Tonkotsu (pork bone)' }, ['soup:tonkotsu', 'cutlery:yes'])], total: 90, note: null, status_history: hist(['paid', 5760], ['cancelled', 5755]) },
   ];
 }

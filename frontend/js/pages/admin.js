@@ -1,9 +1,10 @@
 // 店家端與平台管理畫面 A01–A06（紫色取餐券版；桌機／平板優先）
 import { api, USE_MOCK } from '../api.js';
 import { t, getLang } from '../i18n.js';
-import { actions, forms, inputs, rerender, poll, toast, openModal, closeModal, confirmDialog } from '../router.js';
+import { actions, forms, inputs, rerender, refresh, poll, toast, openModal, closeModal, confirmDialog } from '../router.js';
 import { icon } from '../icons.js';
 import * as C from '../components.js';
+import * as D from '../diet.js';
 
 const { esc, money, unit } = C;
 
@@ -35,7 +36,7 @@ export async function adminBoard() {
   const fresh = new Set(seenOrderIds ? orders.filter((o) => !seenOrderIds.has(o.id)).map((o) => o.id) : []);
   if (fresh.size) toast(t('admin.new_order_toast', { n: fresh.size }));
   seenOrderIds = new Set(orders.map((o) => o.id));
-  poll(() => { if (!dragging) rerender(); }, 4000);
+  poll(() => { if (!dragging) refresh(); }, 4000);
 
   const accepting = r.is_accepting_orders;
   const right = `<label class="accepting${accepting ? '' : ' is-paused'}"><span>${esc(t(accepting ? 'admin.accepting' : 'admin.paused'))}</span>${C.Toggle({ on: accepting, action: 'toggle-accepting', label: t('admin.accepting') })}</label>`;
@@ -123,7 +124,7 @@ export async function adminMenu() {
   const tabs = [{ id: 'all', name: t('home.loc_all') }, ...data.categories];
   const L = (k) => esc(t(k));
   const rows = items.map((i) => `<tr>
-      <td data-label="${L('admin.menu.col_item')}"><span class="cell-media">${C.Photo({ url: i.image_url, kind: 'mini' })}<span>${esc(i.name)}</span></span></td>
+      <td data-label="${L('admin.menu.col_item')}"><span class="cell-media">${C.Photo({ url: i.image_url, kind: 'mini' })}<span>${esc(i.name)}${C.DietTags(D.tagsOf(i), { small: true })}</span></span></td>
       <td data-label="${L('admin.menu.col_category')}" class="mute">${esc(i.category_name)}</td>
       <td data-label="${L('admin.menu.col_price')}" class="num">${unit(i.price)}</td>
       <td data-label="${L('admin.menu.col_prep')}" class="num">${esc(t('unit.minutes', { n: i.prep_minutes }))}</td>
@@ -176,6 +177,7 @@ function menuDialog(item) {
     ${C.TextField({ label: inLang('admin.menu.f_desc', 'en'), name: 'description_en', value: e.description.en, textarea: true, extra: 'maxlength="1000"' })}
     ${C.PhotoField({ name: 'image_url', label: t('admin.menu.f_photo'), url: i.image_url, kind: 'hero' })}
     ${addOnEditor(e.option_groups ?? [])}
+    ${dietEditor(D.tagsOf(i))}
     <div class="switch-rows">
       <label class="switch-row"><span>${esc(t('admin.menu.f_available'))}</span><input type="checkbox" class="switch" name="is_available"${availableNow(i) ? ' checked' : ''}></label>
     </div>
@@ -210,12 +212,35 @@ function invalid(form) {
   form.querySelector(':invalid')?.focus();
   return true;
 }
+// 飲食標示：素食（不是／蛋奶素／全素）、辣、含哪些過敏原。顧客端的標籤和篩選都照這裡
+function dietEditor(tags) {
+  const veg = tags.includes('vegan') ? 'vegan' : tags.includes('vegetarian') ? 'vegetarian' : '';
+  const radio = (value, label) => `<label class="dopt"><input type="radio" name="diet_veg" value="${value}"${veg === value ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+  const check = (name, value, label) => `<label class="dopt"><input type="checkbox" name="${name}" value="${value}"${tags.includes(value) ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+  return `<fieldset class="og-editor diet-editor">
+    <legend class="field__label">${esc(t('diet.admin.title'))}</legend>
+    <p class="hint">${esc(t('diet.admin.hint'))}</p>
+    <fieldset class="dset"><legend>${esc(t('diet.admin.veg'))}</legend>
+      ${radio('', t('diet.admin.veg_none'))}${radio('vegetarian', t('diet.tag.vegetarian'))}${radio('vegan', t('diet.tag.vegan'))}
+    </fieldset>
+    <fieldset class="dset"><legend>${esc(t('diet.admin.spicy'))}</legend>${check('diet_flag', 'spicy', t('diet.tag.spicy'))}</fieldset>
+    <fieldset class="dset"><legend>${esc(t('diet.admin.allergens'))}</legend>
+      <div class="dgrid">${D.ALLERGENS.map((x) => check('diet_allergen', x, t('diet.name.' + x))).join('')}</div>
+    </fieldset>
+  </fieldset>`;
+}
+const readDiet = (fd) => [fd.get('diet_veg'), ...fd.getAll('diet_flag'), ...fd.getAll('diet_allergen')].filter(Boolean).map(String);
+
 forms['menu-item'] = async (fd, form) => {
   if (invalid(form)) return;
   const option_groups = readAddOns(form);
   if (option_groups.some((g) => !g.choices.length)) { toast(t('admin.og.need_choice')); return; }
+  const dietary_tags = D.tagsOf({ dietary_tags: readDiet(fd) });
+  const clash = D.conflict(dietary_tags);
+  if (clash) { toast(clash); form.querySelector('[name=diet_veg]:checked')?.focus(); return; }
   await api.admin.saveMenuItem({
     option_groups,
+    dietary_tags,
     id: fd.get('id') || undefined,
     name: pair(fd, 'name'),
     category: pair(fd, 'category'),

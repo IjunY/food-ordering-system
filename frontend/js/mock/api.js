@@ -73,12 +73,18 @@ function outRestaurant(d, r) {
     owner_account: r.owner_account, today_order_count: r.today_order_count,
     allow_cash_on_pickup: r.allow_cash_on_pickup, allow_scheduled_pickup: r.allow_scheduled_pickup, pickup_hours: r.pickup_hours || [],
     concurrent_capacity: r.concurrent_capacity, pickup_hold_minutes: r.pickup_hold_minutes,
+    // 首頁搜尋用：店名和品項名稱，中英文都比對（和 real/api.js 同一個格式）
+    search: {
+      names: [r.name.zh, r.name.en],
+      dishes: (d.menus[r.id]?.items || []).map((i) => ({ id: i.id, name: loc(i.name), price: i.price, keys: [i.name.zh, i.name.en] })),
+    },
   };
 }
 function outItem(i) {
   return {
     id: i.id, category_id: i.category_id, name: loc(i.name), description: loc(i.description), price: i.price,
     prep_minutes: i.prep_minutes, is_available: i.is_available, is_sold_out: i.is_sold_out, image_url: i.image_url,
+    dietary_tags: [...(i.dietary_tags ?? [])],
     option_groups: i.option_groups.map((g) => ({ id: g.id, name: loc(g.name), required: g.required, max_select: g.max_select,
       choices: g.choices.map((c) => ({ id: c.id, label: loc(c.label), price_delta: c.price_delta })) })),
   };
@@ -93,7 +99,7 @@ function outOrder(d, o) {
     total: o.total, note: loc(o.note), pickup_type: o.pickup_type, pickup_time: o.pickup_time,
     // 假資料沒有備餐時間：建議開始做＝取餐前 10 分鐘
     start_by: o.pickup_time ? iso(new Date(Date.parse(o.pickup_time) - 10 * 60000)) : null,
-    items: o.items.map((i) => ({ menu_item_id: i.menu_item_id, name: loc(i.name), qty: i.qty, unit_price: i.unit_price, subtotal: i.subtotal, options_label: loc(i.options_label), option_ids: i.option_ids || [] })),
+    items: o.items.map((i) => ({ menu_item_id: i.menu_item_id, name: loc(i.name), qty: i.qty, unit_price: i.unit_price, subtotal: i.subtotal, options_label: loc(i.options_label), option_ids: i.option_ids || [], note: i.note || '' })),
     created_at: o.created_at, estimated_ready_at: o.estimated_ready_at,
     queue_ahead: isActive(o) ? ahead : 0, status_history: o.status_history,
   };
@@ -361,6 +367,7 @@ export async function adminSaveMenuItem(data) {
     name: { ...data.name }, description: { ...data.description }, category_id: cat.id,
     price: data.price, prep_minutes: data.prep_minutes, is_available: data.is_available, is_sold_out: false,
     option_groups: structuredClone(data.option_groups ?? i.option_groups ?? []),
+    dietary_tags: [...(data.dietary_tags ?? i.dietary_tags ?? [])],
   });
   if ('image_url' in data) i.image_url = data.image_url || null;
   save(d);
