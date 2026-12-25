@@ -9,6 +9,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.menu.food import FoodKind
+
 # Same 100-character limit as the columns in app/menu/models.py
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -282,3 +284,5 @@ class MenuItemRead(BaseModel):
     image_url: str | None
     option_groups: list[OptionGroup]
     dietary_tags: list[str]
+    # rice, noodle or tea: which food for the pet it gives (app/menu/food.py)
+    food_kind: FoodKind

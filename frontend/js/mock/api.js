@@ -80,11 +80,13 @@ function outRestaurant(d, r) {
     },
   };
 }
+// 飯、麵、茶：取餐後熊貓得到哪一種飼料。真後端的規則在 app/menu/food.py，這裡只要認得示範菜單
+const foodOf = (name) => (/麵(?!包)/.test(name.zh) ? 'noodle' : /茶|汁|牛奶|拿鐵|多多|檸檬|飲/.test(name.zh) ? 'tea' : 'rice');
 function outItem(i) {
   return {
     id: i.id, category_id: i.category_id, name: loc(i.name), description: loc(i.description), price: i.price,
     prep_minutes: i.prep_minutes, is_available: i.is_available, is_sold_out: i.is_sold_out, image_url: i.image_url,
-    dietary_tags: [...(i.dietary_tags ?? [])],
+    dietary_tags: [...(i.dietary_tags ?? [])], food: foodOf(i.name),
     option_groups: i.option_groups.map((g) => ({ id: g.id, name: loc(g.name), required: g.required, max_select: g.max_select,
       choices: g.choices.map((c) => ({ id: c.id, label: loc(c.label), price_delta: c.price_delta })) })),
   };
@@ -99,7 +101,7 @@ function outOrder(d, o) {
     total: o.total, note: loc(o.note), pickup_type: o.pickup_type, pickup_time: o.pickup_time,
     // 假資料沒有備餐時間：建議開始做＝取餐前 10 分鐘
     start_by: o.pickup_time ? iso(new Date(Date.parse(o.pickup_time) - 10 * 60000)) : null,
-    items: o.items.map((i) => ({ menu_item_id: i.menu_item_id, name: loc(i.name), qty: i.qty, unit_price: i.unit_price, subtotal: i.subtotal, options_label: loc(i.options_label), option_ids: i.option_ids || [], note: i.note || '', for_name: i.for_name || null })),
+    items: o.items.map((i) => ({ menu_item_id: i.menu_item_id, name: loc(i.name), qty: i.qty, unit_price: i.unit_price, subtotal: i.subtotal, options_label: loc(i.options_label), option_ids: i.option_ids || [], note: i.note || '', for_name: i.for_name || null, food: foodOf(i.name) })),
     group_code: (d.groups ?? []).find((g) => g.order_id === o.id)?.code ?? null,
     created_at: o.created_at, estimated_ready_at: o.estimated_ready_at,
     queue_ahead: isActive(o) ? ahead : 0, status_history: o.status_history,
@@ -575,4 +577,66 @@ export async function groupPaidBack(code, user_id, paid) {
   m.paid_back = !!paid;
   save(d);
   return outGroup(d, g);
+}
+
+// ======================= 熊貓（夥伴） =======================
+// 規則和 app/pet/service.py 一樣。示範帳號已經養到第 7 週，才看得到長大一點的樣子
+const PET_WEEKS = 16;
+const PET_WEEKLY = 16;
+const PET_GOAL = PET_WEEKS * PET_WEEKLY;
+const DAY = 86400000;
+const KINDS = ['rice', 'noodle', 'tea'];
+const sumOf = (o) => KINDS.reduce((s, k) => s + o[k], 0);
+function petsOf(d) {
+  d.pets ??= {};
+  return (d.pets[me().id] ??= {
+    current: { id: 1, name: '竹竹', adopted_at: iso(new Date(Date.now() - 45 * DAY)), ate: { rice: 47, noodle: 29, tea: 22 }, form: null },
+    garden: [],
+    // 示範訂單以前吃過的（訂單紀錄裡沒有）
+    earlier: { rice: 53, noodle: 31, tea: 26 },
+  });
+}
+function petBag(d, mine) {
+  const bag = { ...mine.earlier };
+  for (const o of d.orders) {
+    if (o.user_id !== me().id || o.status !== 'picked_up') continue;
+    for (const i of o.items) if (!i.for_name) bag[foodOf(i.name)] += Math.max(1, Math.floor((i.unit_price + 25) / 50)) * i.qty;
+  }
+  for (const p of [mine.current, ...mine.garden]) if (p) for (const k of KINDS) bag[k] = Math.max(0, bag[k] - p.ate[k]);
+  return bag;
+}
+function outPet(d) {
+  const mine = petsOf(d);
+  const p = mine.current;
+  const week = p ? Math.min(PET_WEEKS, Math.floor((Date.now() - Date.parse(p.adopted_at)) / (7 * DAY)) + 1) : 0;
+  return structuredClone({
+    pet: p && { ...p, grown: sumOf(p.ate), allowed: PET_WEEKLY * week, week },
+    bag: petBag(d, mine), garden: mine.garden, goal: PET_GOAL, weeks: PET_WEEKS,
+  });
+}
+export async function petGet() { await sleep(40); const d = db(); const out = outPet(d); save(d); return out; }
+export async function petAdopt(name) {
+  await sleep();
+  const d = db();
+  const mine = petsOf(d);
+  const old = mine.current;
+  if (old) {
+    if (sumOf(old.ate) < PET_GOAL) fail(en() ? 'Your panda is still growing up' : '你的熊貓還沒長大');
+    mine.garden.push({ ...old, finished_at: iso() });
+  }
+  mine.current = { id: Date.now(), name, adopted_at: iso(), ate: { rice: 0, noodle: 0, tea: 0 }, form: null };
+  save(d);
+  return outPet(d);
+}
+export async function petRename(name) { await sleep(); const d = db(); petsOf(d).current.name = name; save(d); return outPet(d); }
+export async function petFeed(food) {
+  await sleep(40);
+  const d = db();
+  const { current } = petsOf(d);
+  const { pet, bag } = outPet(d);
+  if (pet.grown >= Math.min(PET_GOAL, pet.allowed) || !bag[food]) fail(en() ? 'Your panda cannot eat that now' : '現在不能餵這個');
+  current.ate[food]++;
+  if (!current.form && sumOf(current.ate) * 100 >= 80 * PET_GOAL) [current.form] = [...KINDS].sort((a, b) => current.ate[b] - current.ate[a]);
+  save(d);
+  return outPet(d);
 }

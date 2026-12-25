@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.payments.models import Payment
-from app.payments.states import PaymentStatus
+from app.payments.states import PaymentMethod, PaymentStatus
 
 # 「進行中或已付款」的狀態，對應 models.py 裡那個部分唯一索引
 ACTIVE_STATUSES = (PaymentStatus.PENDING, PaymentStatus.PAID)
@@ -80,10 +80,10 @@ def has_paid_payment(session: Session, order_id: int) -> bool:
     return session.scalar(query) is not None
 
 
-def latest_status_by_order(
+def latest_by_order(
     session: Session, order_ids: Iterable[int]
-) -> dict[int, PaymentStatus]:
-    """每張訂單最新一筆付款的狀態（給 orders 顯示「付了沒」用）。沒有付款紀錄的訂單不會出現。"""
+) -> dict[int, tuple[PaymentStatus, PaymentMethod]]:
+    """每張訂單最新一筆付款的狀態和付款方式（給 orders 顯示「付了沒、怎麼付的」用）。沒有付款紀錄的訂單不會出現。"""
     ids = list(order_ids)
     if not ids:
         return {}
@@ -93,5 +93,10 @@ def latest_status_by_order(
         .where(Payment.order_id.in_(ids))
         .group_by(Payment.order_id)
     )
-    query = select(Payment.order_id, Payment.status).where(Payment.id.in_(latest))
-    return {order_id: status for order_id, status in session.execute(query).all()}
+    query = select(Payment.order_id, Payment.status, Payment.method).where(
+        Payment.id.in_(latest)
+    )
+    return {
+        order_id: (status, method)
+        for order_id, status, method in session.execute(query).all()
+    }

@@ -8,7 +8,8 @@ import app.auth.models
 import app.groups.models
 import app.menu.models
 import app.orders.models
-import app.payments.models  # noqa F401
+import app.payments.models
+import app.pet.models  # noqa F401
 from app.core.config import get_settings
 from app.core.db import Base, get_database_url
 

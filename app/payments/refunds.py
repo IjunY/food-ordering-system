@@ -11,14 +11,15 @@ from sqlalchemy.orm import Session
 from app.core.errors import BadGatewayError
 from app.payments import repo
 from app.payments.models import Payment
-from app.payments.provider import PaymentProvider, PaymentProviderError
+from app.payments.provider import PaymentProviderError
+from app.payments.registry import PaymentProviders
 from app.payments.states import PaymentStatus
 
 logger = logging.getLogger(__name__)
 
 
 def refund_order(
-    session: Session, provider: PaymentProvider, order_id: int
+    session: Session, providers: PaymentProviders, order_id: int
 ) -> Payment | None:
     """訂單要被取消了：如果它已經付款，就向金流商全額退款，並把付款改成 REFUNDED。
 
@@ -31,10 +32,14 @@ def refund_order(
     payment = repo.get_paid_for_order(session, order_id, for_update=True)
     if payment is None:
         return None
-    # 還在等付款（PENDING）的不用處理：訂單取消後，金流商說成功也只會變成 FAILED（見 service._finish）
+    # 還在等付款（PENDING）的不用處理：訂單取消後，金流商說成功也只會變成 FAILED
+    # （見 service._finish；綠界已經收了錢的話，service._settle_ecpay 會退回去）
 
     try:
-        refund_ref = provider.refund(payment.provider_ref, payment.amount)
+        provider = providers.for_method(payment.method)  # 當初收錢的那一家
+        refund_ref = provider.refund(
+            payment.trade_no, payment.provider_ref, payment.amount
+        )
     except PaymentProviderError as exc:
         # 原因（例如 LINE Pay 的錯誤代碼）寫進伺服器的 log，畫面上只說「退款失敗，請再試一次」
         logger.warning("Refund for order %s failed: %s", order_id, exc)

@@ -13,6 +13,19 @@ class PaymentStatus(StrEnum):
     REFUNDED = "refunded"
 
 
+class PaymentMethod(StrEnum):
+    """顧客選的線上付款方式。每一種都只屬於一家金流商（見 config.py 的 METHODS_BY_PROVIDER）。"""
+
+    MOCK = "mock"  # 假付款頁
+    LINE_PAY = "line_pay"  # LINE Pay
+    CREDIT_CARD = "credit_card"  # 綠界
+    APPLE_PAY = "apple_pay"  # 綠界
+
+
+# 走綠界的付款方式
+ECPAY_METHODS = (PaymentMethod.CREDIT_CARD, PaymentMethod.APPLE_PAY)
+
+
 # 允許的轉換表：key 是「目前狀態」，value 是「可以變成哪些狀態」
 # 例如 PENDING 可以變成 PAID、FAILED、EXPIRED
 _ALLOWED: dict[PaymentStatus, set[PaymentStatus]] = {
