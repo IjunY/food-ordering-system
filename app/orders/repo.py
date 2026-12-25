@@ -1,10 +1,13 @@
 from collections.abc import Sequence
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.orders.models import Order
 from app.orders.states import OrderStatus
+from app.payments.models import Payment
+from app.payments.states import PaymentStatus
 
 
 def add(session: Session, order: Order) -> Order:
@@ -56,3 +59,37 @@ def list_orders(
     if statuses:
         query = query.where(Order.status.in_(statuses))
     return session.scalars(query).all()
+
+
+def lock_unpaid(
+    session: Session, cutoff: datetime, now: datetime, limit: int
+) -> Sequence[Order]:
+    """Orders nobody has paid, or tried to pay, since cutoff. Locked until commit.
+
+    Orders locked by someone else (being paid or cancelled right now) are skipped, not
+    waited for.
+    """
+    paid_or_trying = exists().where(
+        Payment.order_id == Order.id,
+        or_(
+            Payment.status == PaymentStatus.PAID,
+            Payment.created_at >= cutoff,
+            and_(Payment.status == PaymentStatus.PENDING, Payment.expires_at > now),
+        ),
+    )
+    unpaid = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.CONFIRMING,
+            Order.pay_at_pickup.is_(False),
+            Order.created_at < cutoff,
+            ~paid_or_trying,
+        )
+        .order_by(Order.id)
+    )
+    locked = session.scalars(
+        unpaid.limit(limit).with_for_update(of=Order, skip_locked=True)
+    ).all()
+    # Asked again now that nobody else can change these orders: a payment that finished
+    # while the first query ran is not in what that query saw
+    return session.scalars(unpaid.where(Order.id.in_([o.id for o in locked]))).all()

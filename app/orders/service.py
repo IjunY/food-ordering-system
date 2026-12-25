@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
@@ -24,6 +24,11 @@ from app.orders.states import ALLOWED_TRANSITIONS, OrderStatus
 from app.payments import refunds
 from app.payments import repo as payments_repo
 from app.payments.provider import PaymentProvider
+
+# How long an order waits to be paid, counted from the last try. Longer than the app
+# sends the same Idempotency-Key for (10 minutes, cart.orderKey in store.js), and than a
+# payment page stays open (PAYMENT_EXPIRE_MINUTES, 15).
+UNPAID_FOR = timedelta(minutes=20)
 
 
 def _manages(user: User, order: Order) -> bool:
@@ -329,6 +334,24 @@ def choose_pay_at_pickup(session: Session, user: User, order_id: int) -> Order:
     order.pay_at_pickup = True
     session.commit()
     return order
+
+
+def cancel_unpaid(
+    session: Session, now: datetime | None = None, batch: int = 100
+) -> int:
+    """Cancels the orders whose customer left without paying, and says how many. They
+    never reach the vendor's board, but do count as orders waiting there.
+
+    app/worker.py calls this every minute.
+    """
+    now = now or datetime.now(UTC)
+    cancelled = 0
+    while orders := repo.lock_unpaid(session, now - UNPAID_FOR, now, batch):
+        for order in orders:
+            order.status = OrderStatus.CANCELLED  # nothing was paid: no refund
+        session.commit()
+        cancelled += len(orders)
+    return cancelled
 
 
 def options_label(options: list[dict[str, Any]]) -> dict[str, str] | None:

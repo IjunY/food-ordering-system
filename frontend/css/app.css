@@ -374,6 +374,7 @@ input.switch { appearance: none; border: 0; }
 .due b { font: 800 44px/1.05 var(--font-num); font-stretch: 78%; font-variant-numeric: tabular-nums; }
 .due .mt { font-size: 13px; color: var(--mute); }
 .opts { display: grid; gap: 10px; padding: 0 var(--gutter); }
+.opts + .quiet { margin-top: 12px; }
 .opt { display: grid; grid-template-columns: 40px 1fr 22px; gap: 12px; align-items: center; width: 100%; padding: 14px; border: 1.5px solid var(--hairline); border-radius: var(--r-field); background: var(--card-white); transition: border-color var(--dur-micro), background-color var(--dur-micro); }
 .opt:hover { border-color: var(--control-off); }
 .opt b { display: block; font-size: 16px; }

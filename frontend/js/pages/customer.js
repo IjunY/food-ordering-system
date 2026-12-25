@@ -800,6 +800,7 @@ export async function payPage({ oid }) {
       <div class="opts" role="radiogroup" aria-label="${esc(t('pay.choose'))}">
         ${list.map((m) => C.OptRow({ label: m.label, sub: m.hint, ic: METHOD_ICON[m.method] || 'wallet', selected: m.method === payState.method, action: 'pick-method', data: { method: m.method } })).join('')}
       </div>
+      <p class="quiet">${esc(t('pay.unpaid_note'))}</p>
     </main>
     <div class="dock" role="region" aria-label="${esc(t('a11y.page_actions'))}">${C.Cta({ label: t('pay.confirm', { price: '' }).trim(), figure: money(o.total), action: 'pay', data: { oid, rid: o.restaurant_id } })}</div>`);
 }
