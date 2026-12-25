@@ -10,7 +10,12 @@ const NOT_VEGETARIAN = ['fish', 'shellfish'];
 
 export const tagsOf = (item) => ORDER.filter((x) => (item?.dietary_tags ?? []).includes(x));
 export const tagText = (tag) => t('diet.tag.' + tag);
-export const tagsText = (tags) => tags.map(tagText).join(t('fmt.list_sep'));
+// 一行寫完：「辣、含大豆、芝麻」，「含」只寫一次
+export function tagsText(tags) {
+  const has = tags.filter((x) => ALLERGENS.includes(x)).map((x) => t('diet.name.' + x).toLowerCase());
+  const rest = tags.filter((x) => !ALLERGENS.includes(x)).map(tagText);
+  return [...rest, ...(has.length ? [t('diet.contains', { x: has.join(t('fmt.list_sep')) })] : [])].join(t('fmt.list_sep'));
+}
 
 // 跟後端一樣的檢查：全素不能含奶蛋魚甲殼類，蛋奶素不能含魚和甲殼類。回傳要顯示的錯誤，沒問題回 ''
 export function conflict(tags) {
@@ -48,13 +53,4 @@ export function matches(item, f) {
   if (f.veg === 'vegetarian' && !tags.includes('vegetarian') && !tags.includes('vegan')) return false;
   if (f.no_spicy && tags.includes('spicy')) return false;
   return !f.avoid.some((x) => tags.includes(x));
-}
-
-// 「蛋奶素以上、不要辣、不含花生」
-export function filterText(f) {
-  return [
-    f.veg && t('diet.f.sum_' + f.veg),
-    f.no_spicy && t('diet.f.no_spicy'),
-    f.avoid.length && t('diet.f.sum_avoid', { x: f.avoid.map((x) => t('diet.name.' + x)).join(t('fmt.list_sep')) }),
-  ].filter(Boolean).join(t('fmt.list_sep'));
 }

@@ -53,3 +53,8 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = ["locust", "locust.*", "gevent", "gevent.*"]
 ignore_missing_imports = true
+
+# scripts/build_pixel_font.py brings its own copy (uv run --with fonttools)
+[[tool.mypy.overrides]]
+module = ["fontTools", "fontTools.*"]
+ignore_missing_imports = true

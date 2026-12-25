@@ -123,6 +123,7 @@ function toItem(row, category_id) {
     // 資料庫只有「供應中」一個開關；關掉就是售完（顧客看得到但不能點）
     is_available: row.is_available, is_sold_out: !row.is_available, image_url: row.image_url,
     dietary_tags: row.dietary_tags ?? [],
+    food: row.food_kind, // rice、noodle、tea：取餐後熊貓得到哪一種飼料（js/pet.js）
     option_groups: row.option_groups.map((g) => ({
       id: g.id, name: loc(g.name), required: g.required, max_select: g.max_select,
       choices: g.choices.map((c) => ({ id: c.id, label: loc(c.label), price_delta: c.price_delta })),
@@ -255,7 +256,7 @@ let catalog = { at: 0, data: null };
 async function getCatalog() {
   if (!catalog.data || Date.now() - catalog.at > 30000) {
     const [vendors, items] = await Promise.all([getVendors(), getAllItems()]);
-    catalog = { at: Date.now(), data: { vendors: new Map(vendors.map((v) => [v.id, v])), prep: new Map(items.map((i) => [i.id, i.prep_minutes])) } };
+    catalog = { at: Date.now(), data: { vendors: new Map(vendors.map((v) => [v.id, v])), dishes: new Map(items.map((i) => [i.id, i])) } };
   }
   return catalog.data;
 }
@@ -263,7 +264,7 @@ async function getCatalog() {
 // 後端的訂單 → 畫面的訂單（顧客和店家看到的一樣）
 // 「確認中」的單：線上付好了是 paid（等店家接單）；還沒付是 pending_payment（到店付款的也是，但已經選好付款方式）
 async function toOrder(o) {
-  const [{ vendors, prep }, online] = await Promise.all([getCatalog(), onlineMethod()]);
+  const [{ vendors, dishes }, online] = await Promise.all([getCatalog(), onlineMethod()]);
   const v = vendors.get(o.vendor_id);
   const id = String(o.id);
   const paid = o.payment_status === 'paid';
@@ -273,7 +274,7 @@ async function toOrder(o) {
   let status = o.status === 'picked up' ? 'picked_up' : o.status;
   if (status === 'confirming') status = paid ? 'paid' : 'pending_payment';
 
-  const longest = Math.max(5, ...o.items.map((i) => prep.get(i.item_id) ?? 0));
+  const longest = Math.max(5, ...o.items.map((i) => dishes.get(i.item_id)?.prep_minutes ?? 0));
   const eta = new Date(new Date(o.created_at).getTime() + longest * 60000).toISOString();
   // 預約的單：取餐時間減掉最久的備餐時間＝建議店家幾點開始做
   const pickup_time = o.pickup_time ? new Date(o.pickup_time).toISOString() : null;
@@ -307,7 +308,7 @@ async function toOrder(o) {
       menu_item_id: String(i.item_id), name: loc(i.item_name), qty: i.quantity,
       unit_price: i.unit_price, subtotal: i.subtotal,
       options_label: i.options_label ? loc(i.options_label) : null, option_ids: i.option_ids, note: i.note,
-      for_name: i.for_name ?? null,
+      for_name: i.for_name ?? null, food: dishes.get(i.item_id)?.food_kind ?? 'rice',
     })),
     group_code: o.group_code ?? null,
     created_at: o.created_at,
@@ -597,3 +598,10 @@ export async function groupCheckout(code) { return toGroup(await http('POST', `$
 export async function groupPaidBack(code, user_id, paid) {
   return toGroup(await http('PUT', `${gpath(code)}/members/${encodeURIComponent(user_id)}/paid-back`, { paid_back: paid }));
 }
+
+// ======================= 熊貓（夥伴，app/pet/） =======================
+// 每一個都回傳整頁的資料：{ pet, bag, garden, goal, weeks }（見 js/pet.js）
+export const petGet = () => http('GET', '/pet');
+export const petAdopt = (name) => http('POST', '/pet', { name });
+export const petRename = (name) => http('PATCH', '/pet', { name });
+export const petFeed = (food) => http('POST', '/pet/feed', { food });

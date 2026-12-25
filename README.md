@@ -139,7 +139,39 @@ into a database that already has other vendors:
   prices and options and the original notes; items that are sold out or gone
   are skipped and the customer is told which ones.
 - Photos uploaded in the app (`POST /api/uploads`, staff and admins) are saved
-  in `uploads/` (a Docker volume) and served at `/uploads/...`.
+  in `uploads/` (a Docker volume) and served at `/uploads/...`. The student pages
+  show only uploaded photos; a dish without one has an empty frame (the drawings in
+  `frontend/img/` count as "no photo yet").
+
+## The panda
+
+Every student raises a panda with the meals they pick up (`app/pet`,
+`frontend/js/pages/pet.js`). All its rules are at the top of `app/pet/service.py`:
+
+- Every picked-up dish leaves food in the bag: rice, noodles or tea, one portion per
+  NT$50 (rounded, at least one). The kind is worked out from the dish's name and
+  category (`app/menu/food.py`), so vendors have nothing to set. In a group order
+  everyone gets the food of their own dishes.
+- 256 portions raise a panda: 8 meals a week, 2 portions each, for 16 weeks. It eats at
+  most 16 portions a week, so a semester cannot be skipped; what is left in the bag
+  stays there.
+- It becomes a cub at 20%, a teenager at 50% and an adult at 80%, and then takes the form
+  of what it ate most. At 100% it moves to the garden and a new one can start.
+- To change the pace, edit `WEEKS`, `MEALS_A_WEEK` and `PORTIONS_A_MEAL` in
+  `app/pet/service.py`; the app gets the goal from the API. The price rule
+  (`portions`) is also in `frontend/js/pet.js`, because the page of a dish shows what it
+  gives before it is ordered.
+
+| | |
+|---|---|
+| `GET /api/pet` | the panda, the food bag, the garden |
+| `POST /api/pet` | adopt one, or start the next when the current one is grown up |
+| `PATCH /api/pet` | rename it |
+| `POST /api/pet/feed` | give it one portion of `rice`, `noodle` or `tea` |
+
+Only the pandas are stored (table `pets`). The food bag has no table: it is everything
+the student's picked-up orders gave, minus what their pandas ate, so it can never drift
+away from the orders.
 
 ## Demo: opening a new vendor
 

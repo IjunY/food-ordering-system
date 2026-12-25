@@ -54,6 +54,15 @@ export const api = {
     setPaidBack: (code, user_id, paid) => data('groupPaidBack')(code, user_id, paid),
   },
 
+  // 熊貓（夥伴）：不受練習模式影響
+  pet: {
+    get: () => data('petGet')(),
+    // 開始養一隻；已經長大的那隻會先住進花園
+    adopt: (name) => data('petAdopt')(name),
+    rename: (name) => data('petRename')(name),
+    feed: (food) => data('petFeed')(food),
+  },
+
   // 上傳照片：真後端存成檔案（POST /api/uploads）；假資料模式存在瀏覽器
   uploadImage: (file) => data('uploadImage')(file),
 
