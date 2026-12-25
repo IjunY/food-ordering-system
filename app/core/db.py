@@ -91,6 +91,16 @@ def _wait_in_every_transaction(
         connection.execute(_WAIT_SQL)
 
 
+async def wait_for_turn(slots: asyncio.Semaphore) -> None:
+    """Takes one of the slots as soon as one is free; the caller gives it back. Waiting
+    here takes neither a thread nor a connection."""
+    try:
+        async with asyncio.timeout(SLOT_WAIT_SECONDS):
+            await slots.acquire()
+    except TimeoutError as exc:
+        raise ServiceUnavailableError("The server is busy. Please try again.") from exc
+
+
 async def get_db_slot(request: Request) -> AsyncIterator[None]:
     """One of the DB_CONNECTIONS turns to use the database, held until the endpoint's
     result is ready to send.
@@ -101,16 +111,10 @@ async def get_db_slot(request: Request) -> AsyncIterator[None]:
     a connection and every connection waiting for a thread, and the app froze until it
     was restarted. With them, a request that got this far always finds a free
     connection, so no thread ever waits for one.
-
-    async on purpose: waiting here takes neither a thread nor a connection.
     """
     slots: asyncio.Semaphore = request.app.state.db_slots
-    try:
-        with DB_WAIT_SECONDS.time():
-            async with asyncio.timeout(SLOT_WAIT_SECONDS):
-                await slots.acquire()
-    except TimeoutError as exc:
-        raise ServiceUnavailableError("The server is busy. Please try again.") from exc
+    with DB_WAIT_SECONDS.time():
+        await wait_for_turn(slots)
     try:
         with DB_TURNS_IN_USE.track_inprogress():
             yield

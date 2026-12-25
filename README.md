@@ -34,6 +34,7 @@ the settings with placeholder values.
 browser -> proxy (nginx, port 8000) -> app copy 1 to 6 -> db, db2, db3 (Postgres)
                                                        -> redis (menu cache)
                                                        -> uploads (shared volume)
+           worker (once a minute)                      -> db, db2, db3
 ```
 
 - `APP_COPIES` in `.env` sets how many copies run (default 6, at most 7: each can
@@ -45,6 +46,11 @@ browser -> proxy (nginx, port 8000) -> app copy 1 to 6 -> db, db2, db3 (Postgres
   that change them clear the cache; put new ones on `edit_router` in
   `app/menu/router.py`. After changing the menu directly in the database, wait a
   minute for it to show. If Redis is down, the app reads from the database instead.
+- The `worker` container (`app/worker.py`) does what nobody asks for by opening a page.
+  Every minute it cancels the orders that nobody has paid, or tried to pay, for 20
+  minutes (`UNPAID_FOR` in `app/orders/unpaid.py`); orders to be paid at pickup stay. It
+  asks ECPay first, because a customer can pay there without us hearing of it. There is
+  one, however many copies of the app run. What it did: `docker compose logs worker`.
 - The shared volume works because all copies run on one machine. Copies on several
   machines would need shared photo storage (e.g. S3) instead.
 - `docker compose logs app` shows every copy, with its number in front of each line.
@@ -144,7 +150,7 @@ into a database that already has other vendors:
 - A vendor that is not accepting orders (`is_accepting_orders = false`) cannot
   receive new orders (409).
 - The app shows vendors, menus, add-ons and orders from the database only.
-  `frontend/js/mock/data.js` is a separate copy used for the first-login
+  `frontend/js/mock/data.json` is a separate copy used for the first-login
   tutorial (practice orders never reach the database) and for opening the
   frontend without a backend.
 - Each vendor has an `area` (`fengyun`, `shuimu`, `snack` or `other`; the home
@@ -167,6 +173,9 @@ into a database that already has other vendors:
   (`order_items.for_name`, shown on the vendor's board). The group page then shows
   what each member owes the host, and the host can tick who has paid back. Paying
   each other back happens outside the app. Up to 12 people per group.
+- The vendor's report (`GET /api/vendors/me/report`, `app/reports`) is added up by
+  Postgres. Days and half hours are in Taiwan time. Orders whose customer left without
+  paying count neither as sales nor as cancelled.
 - "Reorder" on a past order adds its items to the cart again with today's
   prices and options and the original notes; items that are sold out or gone
   are skipped and the customer is told which ones.
@@ -241,6 +250,9 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
   within 5 minutes, and 300 wrong passwords in total, both per network address. After
   that signing in answers 429 until the 5 minutes are over; the link from "forgot
   password" still works. Counted in Redis, so while Redis is down there is no limit.
+- **Checking a password** is slow on purpose. Signing in does it without holding one of
+  the database's turns, at most 2 at a time per copy of the app (`PASSWORD_CHECKS` in
+  `app/auth/security.py`), so a rush of sign-ins does not hold up orders.
 - **Staying signed in:** a student's login lasts 7 days and is renewed whenever they use
   the app, so only someone away for a week signs in again. The answer to a request then
   carries a new token in `X-Renewed-Token`, at most once a day. Staff and admins sign in
@@ -313,6 +325,9 @@ An order can book a pickup time: send `pickup_time` (with a timezone) in
 15-minute mark, at least 30 minutes from now and at most 24 hours ahead
 (`app/orders/pickup.py`). Orders return `pickup_time` (null = as soon as
 possible), so the vendor's board shows it.
+
+An order that is not paid within 20 minutes is cancelled by the worker (see
+"Several copies of the app").
 
 `POST /api/orders` takes an optional `Idempotency-Key` header (16-64 random
 letters and digits). When the answer gets lost and the customer taps "place

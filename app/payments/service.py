@@ -348,6 +348,20 @@ def handle_ecpay_result(
     return _settle_ecpay(session, provider, payment, result)
 
 
+def ask_ecpay(session: Session, provider: EcpayProvider, trade_no: str) -> None:
+    """主動問綠界一筆沒聽到結果的付款。付了就照平常的方式處理（算付款成功，或退款）。
+
+    給 app/orders/unpaid.py 用：取消沒付款的訂單之前先問，免得取消了其實付過錢的訂單。
+    問不到會丟 PaymentProviderError。
+    """
+    result = provider.find_payment(trade_no)  # 先問再鎖，等綠界時不擋住別人
+    if result is None:
+        return
+    payment = repo.get_by_trade_no(session, trade_no, for_update=True)
+    if payment is not None:
+        _settle_ecpay(session, provider, payment, result)
+
+
 def open_ecpay_checkout(session: Session, trade_no: str) -> tuple[Payment, bool]:
     """顧客打開綠界的中繼頁：回傳（付款, 還能不能付）。"""
     payment = repo.get_by_trade_no(session, trade_no, for_update=True)

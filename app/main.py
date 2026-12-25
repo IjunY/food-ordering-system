@@ -12,6 +12,7 @@ from starlette.types import Scope
 
 from app.admin.router import router as admin_router
 from app.auth.router import router as auth_router
+from app.auth.security import PASSWORD_CHECKS
 from app.core.cache import Cache, get_redis
 from app.core.config import Settings, get_settings
 from app.core.counter import Counter
@@ -24,6 +25,7 @@ from app.menu.router import router as menu_router
 from app.orders.router import router as orders_router
 from app.payments.router import router as payments_router
 from app.pet.router import router as pet_router
+from app.reports.router import router as reports_router
 from app.uploads.router import router as uploads_router
 
 logger = logging.getLogger(__name__)
@@ -59,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # Turns to use the database, one per connection (app.core.db.get_db_slot)
     app.state.db_slots = asyncio.Semaphore(DB_CONNECTIONS)
+    # Turns to check a password (app.auth.security.run_password_check)
+    app.state.password_slots = asyncio.Semaphore(PASSWORD_CHECKS)
     # In Redis, shared by all copies of the app (app/menu/cache.py, app/auth/limits.py)
     redis = get_redis(settings)
     app.state.menu_cache = Cache(redis, "menu")
@@ -96,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(orders_router, prefix="/api")
     app.include_router(groups_router, prefix="/api")
     app.include_router(payments_router, prefix="/api")
+    app.include_router(reports_router, prefix="/api")
     app.include_router(pet_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(uploads_router, prefix="/api")

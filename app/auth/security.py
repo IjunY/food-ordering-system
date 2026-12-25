@@ -1,12 +1,17 @@
+import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from fastapi import Request
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.states import UserRole
 from app.core.config import Settings
+from app.core.db import wait_for_turn
 
 _ALGORITHM = "HS256"
 _hasher = PasswordHasher()
@@ -15,6 +20,12 @@ _hasher = PasswordHasher()
 RENEW_AFTER = timedelta(days=1)
 # Where the new token is: the frontend swaps it in (frontend/js/real/api.js)
 RENEWED_TOKEN_HEADER = "X-Renewed-Token"
+
+# Sign-ins each copy of the app checks the password of at the same time. A check is slow
+# on purpose: 64 MB of memory and up to 4 CPU cores for some 20 ms. Measured with 600
+# sign-ins at once on 3 copies: 4 at a time took as long as 2, and orders placed
+# meanwhile waited longer.
+PASSWORD_CHECKS = 2
 
 # Verified against when the account does not exist, so a wrong student ID
 # takes as long as a wrong password and cannot be told apart by timing.
@@ -30,6 +41,16 @@ def verify_password(password: str, password_hash: str) -> bool:
         return _hasher.verify(password_hash, password)
     except (VerificationError, InvalidHashError):
         return False
+
+
+async def run_password_check[T](request: Request, check: Callable[[], T]) -> T:
+    """Runs check() when it is its turn: at most PASSWORD_CHECKS at the same time."""
+    slots: asyncio.Semaphore = request.app.state.password_slots
+    await wait_for_turn(slots)
+    try:
+        return await run_in_threadpool(check)
+    finally:
+        slots.release()
 
 
 def login_lifetime(role: UserRole, settings: Settings) -> timedelta:

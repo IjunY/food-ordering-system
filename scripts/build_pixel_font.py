@@ -36,8 +36,9 @@ def app_text() -> set[str]:
         for key, text in row.items()
         if key.startswith(("name_", "item_name_", "category_"))
     ]
-    texts = (ROOT / "frontend/js/i18n.js").read_text(encoding="utf-8")
-    return set(texts + "".join(names)) | {chr(c) for c in range(0x20, 0x7F)}
+    for file in (ROOT / "frontend/i18n").glob("*.json"):
+        names += json.loads(file.read_text(encoding="utf-8")).values()
+    return set("".join(names)) | {chr(c) for c in range(0x20, 0x7F)}
 
 
 def big5_level_1() -> set[str]:
