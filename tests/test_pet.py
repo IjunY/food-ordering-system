@@ -1,6 +1,5 @@
 """The panda students raise by eating (app/pet), and what kind of food a dish is."""
 
-import json
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -12,7 +11,7 @@ from app.auth.states import UserRole
 from app.menu.food import FoodKind, food_kind
 from app.pet.models import Pet
 from app.pet.service import GOAL, WEEKLY, WEEKS, portions
-from scripts.seed_demo import MENU_FILE
+from scripts.seed_demo import load_menu
 
 Headers = Callable[..., dict[str, str]]
 H = dict[str, str]
@@ -48,19 +47,16 @@ def test_food_kind(
 
 
 def test_food_kind_of_the_whole_campus_menu() -> None:
-    rows = json.loads(MENU_FILE.read_text(encoding="utf-8"))["items"]
-    kinds = {
-        r["item_name_zh"]: food_kind(
-            r["item_name_zh"], r["item_name_en"], r["category_zh"]
-        )
-        for r in rows
-    }
-    noodles = {name for name, kind in kinds.items() if kind is FoodKind.NOODLE}
-    drinks = {name for name, kind in kinds.items() if kind is FoodKind.TEA}
-    assert noodles == {"蛤蜊炒麵", "招牌叉燒拉麵", "牛肉乾拌麵"}
-    # the tea stall sells drinks only, and nobody else sells any
-    tea_stall = {r["item_name_zh"] for r in rows if r["vendor"] == "珈名鮮茶"}
-    assert drinks == tea_stall
+    rows = load_menu()["items"]
+    for r in rows:
+        name = r["item_name_zh"]
+        kind = food_kind(name, r["item_name_en"], r["category_zh"])
+        if r["vendor"] in ("珈名鮮茶", "茗釀茶品") or r["category_zh"] == "飲料":
+            assert kind is FoodKind.TEA, name
+        elif name.endswith("麵"):
+            assert kind is FoodKind.NOODLE, name
+        elif name.endswith(("飯", "丼", "粥", "便當", "鍋")):
+            assert kind is FoodKind.RICE, name
 
 
 @pytest.mark.parametrize(

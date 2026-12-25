@@ -101,7 +101,8 @@ into a database that already has other vendors:
   orders: no need to wipe it (`docker compose down -v`) first.
 - The vendors and menus are in `scripts/nthu_menu.json` (real stalls in Fengyun
   Hall, Shuimu Center and the Snack Bar; its `_comment` says where the data came
-  from). Running the seed again updates existing vendors and items to match the
+  from). Groups of options that many dishes share are listed once in
+  `option_sets`, and the dishes name them. Running the seed again updates existing vendors and items to match the
   file. Add `--close-others` to stop older vendors that are not in the file
   (such as the earlier sample vendors) from taking orders; nothing is deleted.
 - Staff accounts belong to one vendor (`users.vendor_id`) and only see and change

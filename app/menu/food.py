@@ -22,9 +22,9 @@ _NOODLE = (
 )
 _RICE = r"飯|丼|便當|粥|壽司|\b(rice(?! milk)|bento|donburi|sushi)\b"
 _DRINK = (
-    r"(?<!沙)茶(?!葉蛋|碗蒸|油|鵝)|咖啡|拿鐵|(牛奶|鮮奶)(?!鍋|吐司|麵包)|豆漿|米漿"
+    r"(?<!沙)茶(?!葉蛋|碗蒸|油|鵝)|咖啡|拿鐵|(牛奶|鮮奶)(?!.*鍋|吐司|麵包)|豆漿|米漿"
     r"|可可|多多|飲|冰沙|汁$"
-    r"|\b(tea(?! eggs?)|latte|coffee|juice|milk(?! toast| bread)|soda|cola|yakult)\b"
+    r"|\b(tea(?! eggs?)|latte|coffee|juice|milk(?! toast| bread| hot pot)|soda|cola|yakult)\b"
 )
 # Looked for in this order: "green tea noodles" are noodles
 _KINDS = (
@@ -40,8 +40,10 @@ def food_kind(name_zh: str, name_en: str, category_zh: str) -> FoodKind:
     A dish that is none of the three (greens, soup, ...) counts as rice.
     """
     # "咖哩飯（附紅茶）" is a rice dish: what is in brackets does not count
-    plain = re.sub(r"[（(].*?[）)]", "", name_zh).strip()
-    for text in (plain, name_en, category_zh):
+    plain, category = (
+        re.sub(r"[（(].*?[）)]", "", text).strip() for text in (name_zh, category_zh)
+    )
+    for text in (plain, name_en, category):
         for kind, words in _KINDS:
             if re.search(words, text, re.IGNORECASE):
                 return kind
