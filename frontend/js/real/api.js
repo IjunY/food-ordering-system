@@ -45,6 +45,7 @@ async function send(method, path, { json, blob } = {}) {
     const busy = res.status === 503 || ([502, 504].includes(res.status) && !body?.detail);
     const err = new Error(busy ? t('common.busy') : errorMessage(body, res));
     err.status = res.status; // 讓呼叫的地方分辨是哪一種錯誤
+    err.retryAfter = Number(res.headers.get('Retry-After')) || 0; // 429：要等幾秒
     throw err;
   }
   return res.status === 204 ? null : res.json();
@@ -174,7 +175,13 @@ function toSessionUser(u) {
 const toSession = (res) => ({ access_token: res.access_token, user: toSessionUser(res.user) });
 
 export async function login(student_id, password) {
-  return toSession(await http('POST', '/auth/login', { student_id, password }));
+  try {
+    return toSession(await http('POST', '/auth/login', { student_id, password }));
+  } catch (err) {
+    // 密碼錯太多次，暫時不能再試
+    if (err.status === 429) err.message = t('login.too_many', { n: Math.max(1, Math.ceil(err.retryAfter / 60)) });
+    throw err;
+  }
 }
 
 // 註冊第一步：後端寄 6 位數驗證碼到這個 email（一分鐘一封、10 分鐘內有效）

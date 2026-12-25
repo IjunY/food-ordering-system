@@ -17,9 +17,10 @@ services:
       timeout: 3s
       retries: 10
 
-  # The menu cache, shared by all copies of the app (app/core/cache.py). Holds nothing
-  # that is not in the database, so it never saves to disk; the app works without it,
-  # only slower. When full it drops the entries that expire soonest.
+  # The menu cache (app/core/cache.py) and the wrong-password counts (app/auth/limits.py),
+  # shared by all copies of the app. Nothing in it needs keeping, so it never saves to
+  # disk. The app works without it, only slower and without those limits. When full it
+  # drops the entries that expire soonest.
   redis:
     image: redis:8
     command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]

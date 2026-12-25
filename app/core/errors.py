@@ -8,9 +8,11 @@ registered in ``app.main`` turns it into a JSON response ``{"detail": ...}``.
 class AppError(Exception):
     status_code = 400
 
-    def __init__(self, detail: str) -> None:
+    # retry_after: how many seconds to wait before trying again (the Retry-After header)
+    def __init__(self, detail: str, retry_after: int | None = None) -> None:
         super().__init__(detail)
         self.detail = detail
+        self.retry_after = retry_after
 
 
 class BadRequestError(AppError):
