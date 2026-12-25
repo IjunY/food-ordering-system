@@ -26,6 +26,16 @@ def get_by_code(
     return session.scalar(query)
 
 
+def get_many(session: Session, codes: Iterable[str]) -> Sequence[GroupOrder]:
+    query = (
+        select(GroupOrder)
+        .where(GroupOrder.code.in_(set(codes)))
+        .options(selectinload(GroupOrder.members))
+        .order_by(GroupOrder.id)
+    )
+    return session.scalars(query).all()
+
+
 def code_taken(session: Session, code: str) -> bool:
     return (
         session.scalar(select(GroupOrder.id).where(GroupOrder.code == code)) is not None
@@ -45,6 +55,16 @@ def list_for_user(
         .limit(limit)
     )
     return session.scalars(query).all()
+
+
+def last_name(session: Session, user_id: int) -> str | None:
+    """What the account called itself in its latest group."""
+    return session.scalar(
+        select(GroupMember.name)
+        .where(GroupMember.user_id == user_id)
+        .order_by(GroupMember.id.desc())
+        .limit(1)
+    )
 
 
 def codes_by_order(session: Session, order_ids: Iterable[int]) -> dict[int, str]:

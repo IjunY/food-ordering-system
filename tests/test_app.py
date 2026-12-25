@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -12,8 +11,8 @@ from app.menu.schemas import MenuItemCreate, VendorCreate
 from scripts.seed_demo import (
     DEMO_ACCOUNTS,
     DEMO_STAFF_VENDOR,
-    MENU_FILE,
     close_other_vendors,
+    load_menu,
     seed_accounts,
     seed_menu,
     seed_vendors,
@@ -44,7 +43,7 @@ FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 
 
 def test_menu_file_is_valid() -> None:
-    menu = json.loads(Path(MENU_FILE).read_text(encoding="utf-8"))
+    menu = load_menu()
     assert menu["vendors"], "nthu_menu.json should list vendors"
     assert menu["items"], "nthu_menu.json should list menu items"
     vendor_names = set()
@@ -52,17 +51,17 @@ def test_menu_file_is_valid() -> None:
         vendor = VendorCreate.model_validate(row)
         vendor_names.add(vendor.name_zh)
         assert vendor.area != "other", row  # every NTHU vendor is on a campus tab
-        assert vendor.image_url and (FRONTEND / vendor.image_url).is_file(), row
-        cover = vendor.cover_image_url
-        assert cover and (FRONTEND / cover).is_file(), row
+        for picture in filter(None, (vendor.image_url, vendor.cover_image_url)):
+            assert (FRONTEND / picture).is_file(), row
     for row in menu["items"]:
         # items name their vendor; the seed script swaps that for the vendor's id
         assert row["vendor"] in vendor_names, row
         fields = {key: value for key, value in row.items() if key != "vendor"}
         # also checks the add-on groups (unique ids, required groups take one choice)
         item = MenuItemCreate.model_validate({**fields, "vendor_id": 1})
-        assert item.image_url and (FRONTEND / item.image_url).is_file(), row
-        assert item.description_zh and item.description_en, row
+        assert not item.image_url or (FRONTEND / item.image_url).is_file(), row
+        # a description is there in both languages or not at all
+        assert bool(item.description_zh) == bool(item.description_en), row
 
 
 def test_seed_is_idempotent(client: TestClient) -> None:

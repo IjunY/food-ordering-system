@@ -1,0 +1,922 @@
+[
+{
+"said": "幫我點一份烤雞腿便當",
+"zh": {
+"text": "幫我點一份烤雞腿便當",
+"sure": 0.87,
+"guesses": [
+"幫狗點一份烤雞腿便當"
+]
+},
+"en": {
+"text": "Bumble again you couldn't talk",
+"sure": 0.94,
+"guesses": [
+"Bumble again you couldn't talk to you",
+"Bumble again you couldn't call you",
+"Bumble again you couldn't call it being done",
+"Bumble again you couldn't call it"
+]
+}
+},
+{
+"said": "我要一碗牛肉麵",
+"zh": {
+"text": "我要一碗牛肉麵",
+"sure": 0.89,
+"guesses": [
+"要一碗牛肉麵"
+]
+},
+"en": {
+"text": "oh yeah he was",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "飯少一點不要餐具",
+"zh": {
+"text": "換少一點不要餐具",
+"sure": 0.87,
+"guesses": [
+"換手一點不要餐具",
+"換一點不要餐具"
+]
+},
+"en": {
+"text": "Point South Indian boy",
+"sure": 0.94,
+"guesses": [
+"Point South Indian boy I'll send you",
+"Point South Indian booty",
+"Point South Indian bullion G",
+"Point South Indian bullion"
+]
+}
+},
+{
+"said": "我想喝紅茶微糖去冰",
+"zh": {
+"text": "偶像喝紅茶微糖去冰",
+"sure": 0.88,
+"guesses": [
+"紅茶微糖去冰",
+"喝紅茶微糖去冰",
+"偶像喝紅茶會彈器冰",
+"偶像喝紅茶會彈器兵"
+]
+},
+"en": {
+"text": "who",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "取餐時付款",
+"zh": {
+"text": "取餐式付款",
+"sure": 0.87,
+"guesses": [
+"取餐是付款"
+]
+},
+"en": {
+"text": "she",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "十二點十五分拿",
+"zh": {
+"text": "是2點是我會拿",
+"sure": 0.82,
+"guesses": [
+"是2.45會拿",
+"是2.45分拿",
+"是2.4 5分拿",
+"是2.45分啊"
+]
+},
+"en": {
+"text": "",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "好送出",
+"zh": {
+"text": "好送出",
+"sure": 0.89,
+"guesses": [
+"送出"
+]
+},
+"en": {
+"text": "hot song too",
+"sure": 0.66,
+"guesses": [
+"hot songs",
+"hot Samsung",
+"hot Song 2",
+"hot song to"
+]
+}
+},
+{
+"said": "熱的黑糖拿鐵半糖",
+"zh": {
+"text": "熱的黑彈拿鐵飯糰",
+"sure": 0.87,
+"guesses": [
+"熱的黑檀拿鐵飯糰",
+"熱的黑糖拿鐵飯糰",
+"樂的黑彈拿鐵飯糰",
+"樂的黑檀拿鐵飯糰"
+]
+},
+"en": {
+"text": "no the",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "這張訂單幫我取消",
+"zh": {
+"text": "這張訂單幫我取消",
+"sure": 0.89,
+"guesses": [
+"這張訂單後取消"
+]
+},
+"en": {
+"text": "do something that Bongo Tree song",
+"sure": 0.86,
+"guesses": [
+"do something then Bongo Tree song",
+"do something that Bongo tree show",
+"do something then bungle Tree song",
+"do something then Bongo tree show"
+]
+}
+},
+{
+"said": "我要加入別人的團",
+"zh": {
+"text": "我要加入別人的團",
+"sure": 0.89,
+"guesses": [
+"我要加入別輪的團"
+]
+},
+"en": {
+"text": "oh yellow",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "我要線上付款",
+"zh": {
+"text": "我要線上付款",
+"sure": 0.89,
+"guesses": [
+"要線上付款"
+]
+},
+"en": {
+"text": "oh yeah she and",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "Which stall is the fastest right now?",
+"zh": {
+"text": "不知道我的發生right now",
+"sure": 0.83,
+"guesses": [
+"不知道為assassin now",
+"不知道為Assistant now",
+"不知道為assistrino",
+"不知道為assassin's right now"
+]
+},
+"en": {
+"text": "Wichita is the fastest right now",
+"sure": 0.84,
+"guesses": [
+"which stall is the fastest right now",
+"which star is the fastest right now",
+"Wichita is the fastest route now",
+"which stall is the fastest route now"
+]
+}
+},
+{
+"said": "Yes, send it",
+"zh": {
+"text": "yes sended",
+"sure": 0.83,
+"guesses": [
+"yes sad",
+"yesterday",
+"yes send",
+"yes sodted"
+]
+},
+"en": {
+"text": "yes send it",
+"sure": 0.97,
+"guesses": []
+}
+},
+{
+"said": "Which stall is the fastest right now?",
+"zh": {
+"text": "whistle is the first right now",
+"sure": 0.87,
+"guesses": [
+"whistle is the fastest right now",
+"whistle is the first the right now",
+"whistle is the fast right now"
+]
+},
+"en": {
+"text": "which store is the fastest right now",
+"sure": 0.94,
+"guesses": [
+"which story is the fastest right now",
+"which still is the fastest right now",
+"which store is the fastest ride now"
+]
+}
+},
+{
+"said": "Can I have a black tea, half sugar, no ice",
+"zh": {
+"text": "甜愛咖啡",
+"sure": 0.89,
+"guesses": [
+"甜愛咖啡noise",
+"甜愛咖啡no ice",
+"甜愛咖啡no use",
+"甜愛咖啡不要聽happier noise"
+]
+},
+"en": {
+"text": "can I have a black tea half sugar no ice",
+"sure": 0.96,
+"guesses": [
+"can I have a black T half sugar no ice",
+"can I have a black tea have sugar no ice",
+"can I have a black key half sugar no ice",
+"can I have a black teeth half sugar no ice"
+]
+}
+},
+{
+"said": "Please cancel my last order",
+"zh": {
+"text": "Chris cancel my last order",
+"sure": 0.86,
+"guesses": [
+"Chris can for my last order",
+"Chris Pencil my last order",
+"Chris pants of my last order",
+"Chris pants Of My Life Burger"
+]
+},
+"en": {
+"text": "please cancel my last order",
+"sure": 0.97,
+"guesses": []
+}
+},
+{
+"said": "I want to join my friend's group order",
+"zh": {
+"text": "I want to die my friends crew water",
+"sure": 0.86,
+"guesses": [
+"I want to die my friends cup brother",
+"I want to dre my friends crew water",
+"I want to die do in my friends crew water",
+"I want to die my friends credor"
+]
+},
+"en": {
+"text": "I want to join my friend's group order",
+"sure": 0.93,
+"guesses": [
+"I want to join my friends group order",
+"I want to join my friends' group order",
+"I want to join my friend's grouporder",
+"I want to join my friends grouporder"
+]
+}
+},
+{
+"said": "好",
+"zh": {
+"text": "好",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "好啊",
+"zh": {
+"text": "好啦",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "可以",
+"zh": {
+"text": "可以",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "good",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "對",
+"zh": {
+"text": "對",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "對啊",
+"zh": {
+"text": "對啊",
+"sure": 0.81,
+"guesses": [
+"對啦"
+]
+},
+"en": {
+"text": "",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "不要",
+"zh": {
+"text": "不要",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "booyah",
+"sure": 0.71,
+"guesses": [
+"oh yeah",
+"booya",
+"booyo",
+"boo yeah"
+]
+}
+},
+{
+"said": "先不要",
+"zh": {
+"text": "先不要",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "shampoo yeah",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "不用了",
+"zh": {
+"text": "不用了",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "送出",
+"zh": {
+"text": "送出",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "Central",
+"sure": 0.64,
+"guesses": [
+"social",
+"song true",
+"some true",
+"Suntrup"
+]
+}
+},
+{
+"said": "好送出",
+"zh": {
+"text": "好送出",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "House Central",
+"sure": 0.78,
+"guesses": [
+"how Central",
+"house on true",
+"house onto",
+"house on 2"
+]
+}
+},
+{
+"said": "取消",
+"zh": {
+"text": "取消",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "Cheese song",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "等一下",
+"zh": {
+"text": "等一下",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "Tunisia",
+"sure": 0.8,
+"guesses": [
+"Tanisha",
+"something Isha",
+"tunesha",
+"don't you shop"
+]
+}
+},
+{
+"said": "線上付款",
+"zh": {
+"text": "線上付款",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "Samsung fuquan",
+"sure": 0.81,
+"guesses": [
+"Samsung",
+"Samsung Fuqua",
+"Samsung 4 quad",
+"Samsung full quad"
+]
+}
+},
+{
+"said": "付現",
+"zh": {
+"text": "付現",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "ocean",
+"sure": 0.71,
+"guesses": [
+"Pusheen",
+"pushing",
+"4share",
+"4shared"
+]
+}
+},
+{
+"said": "取餐再付",
+"zh": {
+"text": "取餐再付",
+"sure": 0.86,
+"guesses": [
+"取餐在付",
+"取餐在富"
+]
+},
+"en": {
+"text": "2 * 4",
+"sure": 0.73,
+"guesses": [
+"2 * 2",
+"cheese and Thai food",
+"210 Thai food",
+"2 *"
+]
+}
+},
+{
+"said": "加入",
+"zh": {
+"text": "加入",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "char",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "我要開團",
+"zh": {
+"text": "我要開團",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "well you",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "是",
+"zh": {
+"text": "",
+"sure": null,
+"guesses": []
+},
+"en": {
+"text": "she",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "沒問題",
+"zh": {
+"text": "沒問題",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "may want to",
+"sure": 0.67,
+"guesses": [
+"May 20",
+"May 1T",
+"May 18",
+"May 1 tea"
+]
+}
+},
+{
+"said": "好松粗",
+"zh": {
+"text": "好送出",
+"sure": 0.89,
+"guesses": [
+"好鬆出"
+]
+},
+"en": {
+"text": "house on 2",
+"sure": 0.78,
+"guesses": [
+"house until",
+"house on tool",
+"house onto",
+"awesome tool"
+]
+}
+},
+{
+"said": "布要",
+"zh": {
+"text": "不要",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "oh yeah",
+"sure": 0.61,
+"guesses": [
+"booyah",
+"booyo",
+"booya",
+"boo yo"
+]
+}
+},
+{
+"said": "訂單取小",
+"zh": {
+"text": "訂單取消",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "think country song",
+"sure": 0.79,
+"guesses": [
+"big country song",
+"the country song",
+"pink country song",
+"think that yourself"
+]
+}
+},
+{
+"said": "yes",
+"zh": {
+"text": "yes",
+"sure": 0.82,
+"guesses": []
+},
+"en": {
+"text": "yes",
+"sure": 0.87,
+"guesses": []
+}
+},
+{
+"said": "yeah",
+"zh": {
+"text": "",
+"sure": null,
+"guesses": []
+},
+"en": {
+"text": "",
+"sure": null,
+"guesses": []
+}
+},
+{
+"said": "yep",
+"zh": {
+"text": "",
+"sure": null,
+"guesses": []
+},
+"en": {
+"text": "yep",
+"sure": 0.58,
+"guesses": [
+"yeah",
+"yes",
+"Yelp",
+"yet"
+]
+}
+},
+{
+"said": "no",
+"zh": {
+"text": "",
+"sure": null,
+"guesses": []
+},
+"en": {
+"text": "no",
+"sure": 0.87,
+"guesses": []
+}
+},
+{
+"said": "nope",
+"zh": {
+"text": "",
+"sure": null,
+"guesses": []
+},
+"en": {
+"text": "nope",
+"sure": 0.71,
+"guesses": [
+"note",
+"no",
+"milk",
+"Knope"
+]
+}
+},
+{
+"said": "okay",
+"zh": {
+"text": "OK",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "okay",
+"sure": 0.95,
+"guesses": [
+"ok"
+]
+}
+},
+{
+"said": "sure",
+"zh": {
+"text": "share",
+"sure": null,
+"guesses": []
+},
+"en": {
+"text": "sure",
+"sure": 0.85,
+"guesses": [
+"share"
+]
+}
+},
+{
+"said": "send it",
+"zh": {
+"text": "thank you",
+"sure": 0.89,
+"guesses": []
+},
+"en": {
+"text": "send it",
+"sure": 0.97,
+"guesses": []
+}
+},
+{
+"said": "cancel it",
+"zh": {
+"text": "cancel it",
+"sure": 0.82,
+"guesses": [
+"cancel",
+"cancel iteris"
+]
+},
+"en": {
+"text": "cancel it",
+"sure": 0.96,
+"guesses": [
+"cancellate",
+"consulate",
+"canceled it",
+"cancel 8"
+]
+}
+},
+{
+"said": "pay online",
+"zh": {
+"text": "tonight",
+"sure": 0.87,
+"guesses": [
+"pelline",
+"taey",
+"pelite",
+"Tell life"
+]
+},
+"en": {
+"text": "pay online",
+"sure": 0.95,
+"guesses": [
+"play online",
+"hey online",
+"paid online",
+"pain online"
+]
+}
+},
+{
+"said": "I'll pay cash",
+"zh": {
+"text": "iPad",
+"sure": 0.89,
+"guesses": [
+"iPad cash",
+"ipads",
+"iPad cas"
+]
+},
+"en": {
+"text": "I'll pay cash",
+"sure": 0.97,
+"guesses": [
+"I will pay cash",
+"I'll pay cash cash"
+]
+}
+},
+{
+"said": "not yet",
+"zh": {
+"text": "那天",
+"sure": 0.87,
+"guesses": [
+"love at",
+"not at",
+"love",
+"nothet"
+]
+},
+"en": {
+"text": "not yet",
+"sure": 0.97,
+"guesses": []
+}
+},
+{
+"said": "no thanks",
+"zh": {
+"text": "no thanks",
+"sure": 0.89,
+"guesses": [
+"no thanks thanks"
+]
+},
+"en": {
+"text": "no thanks",
+"sure": 0.97,
+"guesses": []
+}
+},
+{
+"said": "join",
+"zh": {
+"text": "",
+"sure": null,
+"guesses": []
+},
+"en": {
+"text": "join",
+"sure": 0.58,
+"guesses": [
+"showing",
+"chewing",
+"chilling",
+"joint"
+]
+}
+},
+{
+"said": "hold on",
+"zh": {
+"text": "後腦",
+"sure": 0.87,
+"guesses": []
+},
+"en": {
+"text": "hold on",
+"sure": 0.93,
+"guesses": [
+"hold down",
+"hoedown",
+"hold out",
+"hold up"
+]
+}
+}
+]

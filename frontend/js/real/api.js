@@ -5,7 +5,8 @@
 //       到店付款只是在訂單上註記，店家看板會顯示「未付款・到店付款」。
 // 還在前端的只有等候時間：用後端給的排隊數（queue_count）和品項的備餐時間估
 // 後端回傳的文字都是 {zh, en}，這裡依目前語言換成字串；店家要編輯兩種語言的欄位另外放在 edit 裡。
-import { getLang, t } from '../i18n.js';
+import { kindsOf } from '../taste.js';
+import { both, getLang, problem, t } from '../i18n.js';
 import { session } from '../store.js';
 import { shrinkImage } from '../image.js';
 
@@ -21,10 +22,12 @@ function errorMessage(body, res) {
   return d || `${res.status} ${res.statusText}`;
 }
 
-async function send(method, path, { json, blob, headers } = {}) {
+// 送出請求；失敗就丟出看得懂的錯誤
+async function request(method, path, { json, blob, headers, signal } = {}) {
   const token = session.get()?.access_token;
   const res = await fetch(API_BASE + path, {
     method,
+    signal,
     headers: {
       ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(blob ? { 'Content-Type': blob.type } : {}),
@@ -49,11 +52,15 @@ async function send(method, path, { json, blob, headers } = {}) {
     // 尖峰時伺服器太忙（503），或 nginx 找不到能接的 app（502、504，回的是 nginx 的網頁不是 JSON）：
     // 給看得懂的中英文說明。後端自己的 502（例如金流商沒回應）有 detail，照原本的訊息
     const busy = res.status === 503 || ([502, 504].includes(res.status) && !body?.detail);
-    const err = new Error(busy ? t('common.busy') : errorMessage(body, res));
+    const err = busy ? problem('common.busy') : new Error(errorMessage(body, res));
     err.status = res.status; // 讓呼叫的地方分辨是哪一種錯誤
     err.retryAfter = Number(res.headers.get('Retry-After')) || 0; // 429：要等幾秒
     throw err;
   }
+  return res;
+}
+async function send(method, path, opts) {
+  const res = await request(method, path, opts);
   return res.status === 204 ? null : res.json();
 }
 const http = (method, path, json) => send(method, path, { json });
@@ -113,6 +120,7 @@ function toRestaurant(v, items = []) {
     allow_cash_on_pickup: true, allow_scheduled_pickup: v.allow_scheduled_pickup, pickup_hours: v.pickup_hours || [],
     // 店家設定頁編輯用（兩種語言）
     edit: { name: v.name, location: v.location, description: v.description, opening_hours: v.opening_hours, area: v.area },
+    kinds: kindsOf(v.name.zh, items.map((i) => ({ name: i.item_name.zh, category: i.category.zh }))),
     // 首頁搜尋用：店名和品項名稱，中英文都比對（js/pages/customer.js 的 matchStall）
     search: {
       names: [v.name.zh, v.name.en],
@@ -157,16 +165,43 @@ export async function listRestaurants({ sort = 'wait' } = {}) {
 
 export async function getRestaurant(id) {
   const [v, items] = await Promise.all([getVendor(id), getItems(id)]);
-  return toRestaurant(v, items);
+  return both(() => toRestaurant(v, items));
 }
 
 export async function getMenu(id) {
-  return { categories: groupByCategory(await getItems(id)).map((c) => ({ id: c.id, name: loc(c), items: c.rows.map((r) => toItem(r, c.id)) })) };
+  const cats = groupByCategory(await getItems(id));
+  return both(() => ({ categories: cats.map((c) => ({ id: c.id, name: loc(c), items: c.rows.map((r) => toItem(r, c.id)) })) }));
 }
 
 export async function getWaitEstimate(id) {
   const [v, items] = await Promise.all([getVendor(id), getItems(id)]);
   return estimate(v, items);
+}
+
+// ======================= AI 點餐 =======================
+export async function assistantEnabled() {
+  try { return (await http('GET', '/assistant/config')).enabled; } catch { return false; }
+}
+
+// 回答是一行一個 JSON：{type:'say', text, lang} 好幾次（目前說到哪裡），最後 {type:'reply', reply} 或 {type:'error', reason}
+// signal：不等了（對方又說了別的），後端也會停下來
+export async function assistantChat(body, onSay, signal) {
+  const res = await request('POST', '/assistant/chat', { json: body, signal });
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += value ?? '';
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) {
+      const event = JSON.parse(line);
+      if (event.type === 'say') onSay(event.text, event.lang);
+      else if (event.type === 'reply') return event.reply;
+      else throw problem(event.reason === 'busy' ? 'chat.err_busy' : 'chat.err');
+    }
+    if (done) throw problem('chat.err');
+  }
 }
 
 // ======================= 登入 =======================
@@ -291,7 +326,7 @@ async function toOrder(o) {
   ].filter((h) => h.at);
   const notes = o.items.filter((i) => i.note).map((i) => i.note).join(' / ');
 
-  return {
+  return both(() => ({
     id,
     pickup_number: 'A' + String(o.id).padStart(3, '0'),
     restaurant_id: String(o.vendor_id),
@@ -319,7 +354,22 @@ async function toOrder(o) {
     estimated_ready_at: o.ready_at || pickup_time || eta, // 做好了就用實際時間
     queue_ahead: 0,
     status_history: history,
-  };
+  }));
+}
+// 下單、取消常遇到的錯誤，說成看得懂的話（後端的訊息是英文）
+const KNOWN_ERRORS = [
+  [/is not available|does not exist|add-on|option/i, 'order.err.sold_out'],
+  [/not taking orders/i, 'order.err.paused'],
+  [/can no longer be cancelled|Cannot change an order/i, 'order.err.cancel'],
+  [/pickup/i, 'order.err.pickup'],
+];
+async function plainly(work) {
+  try {
+    return await work;
+  } catch (err) {
+    const known = KNOWN_ERRORS.find(([re]) => re.test(err.message));
+    throw known ? Object.assign(problem(known[1]), { status: err.status }) : err;
+  }
 }
 
 // key：這次送出的識別碼（cart.orderKey）。同一個再送一次，後端回同一張單，不會多一張
@@ -332,11 +382,16 @@ export async function createOrder({ items, pickup_type = 'asap', pickup_time = n
   });
   const body = { items: lines };
   if (pickup_type === 'scheduled' && pickup_time) body.pickup_time = pickup_time;
-  return toOrder(await send('POST', '/orders', { json: body, headers: { 'Idempotency-Key': key } }));
+  return toOrder(await plainly(send('POST', '/orders', { json: body, headers: { 'Idempotency-Key': key } })));
 }
 
 export async function getOrder(id) {
   return toOrder(await http('GET', `/orders/${encodeURIComponent(id)}`));
+}
+
+// 店家接單前可以自己取消；線上付過的會全額退款
+export async function cancelOrder(id) {
+  return toOrder(await plainly(http('POST', `/orders/${encodeURIComponent(id)}/cancel`)));
 }
 
 export async function listMyOrders() {
@@ -512,7 +567,7 @@ export async function uploadImage(file) {
 // 訂單狀態換成團購頁看得懂的幾種
 const GROUP_ORDER_STATUS = { confirming: 'confirming', preparing: 'preparing', ready: 'ready', 'picked up': 'picked_up', cancelled: 'cancelled' };
 function toGroup(g) {
-  return {
+  return both(() => ({
     code: g.code, status: g.status, created_at: g.created_at,
     restaurant_id: String(g.vendor_id), restaurant_name: loc(g.vendor_name),
     host_name: g.host_name, is_host: g.is_host, joined: g.joined, total: g.total,
@@ -526,7 +581,7 @@ function toGroup(g) {
         option_ids: l.option_ids, options_label: l.options_label ? loc(l.options_label) : '', note: l.note, available: l.available,
       })),
     })),
-  };
+  }));
 }
 const gpath = (code) => `/groups/${encodeURIComponent(code)}`;
 export async function groupCreate(restaurant_id, name) {
@@ -541,7 +596,7 @@ export async function groupSetItems(code, lines) {
 }
 export async function groupLeave(code) { await http('POST', `${gpath(code)}/leave`); return { ok: true }; }
 export async function groupCancel(code) { return toGroup(await http('POST', `${gpath(code)}/cancel`)); }
-export async function groupCheckout(code) { return toGroup(await http('POST', `${gpath(code)}/checkout`, {})); }
+export async function groupCheckout(code, pickup_time) { return toGroup(await http('POST', `${gpath(code)}/checkout`, { pickup_time })); }
 export async function groupPaidBack(code, user_id, paid) {
   return toGroup(await http('PUT', `${gpath(code)}/members/${encodeURIComponent(user_id)}/paid-back`, { paid_back: paid }));
 }
