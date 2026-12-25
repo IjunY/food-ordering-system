@@ -1,6 +1,7 @@
 // 簡單的 hash 路由，加上全站共用的事件分派、輪詢、提示訊息與對話框。
 // 網址用 #home、#r-r1、#item-r1-m1 這種純名稱（不用 #/path），上架到 claude.ai 時連結才帶得過去。
 import { t } from './i18n.js';
+import { applyLook, loadLook } from './look.js';
 
 export const actions = {}; // data-action="名稱" 被點擊時呼叫 actions[名稱](dataset, element, event)
 export const forms = {};   // <form data-form="名稱"> 送出時呼叫 forms[名稱](FormData, form)
@@ -29,6 +30,9 @@ export function navigate(path) {
   if (location.hash.slice(1) === path) render();
   else location.hash = path;
 }
+
+// 這一頁只是轉站（例如付款完回來的 #paid-…）：換掉瀏覽紀錄裡的這一筆，按「上一頁」才不會又被轉回來
+export const redirect = (path) => location.replace(`#${path}`);
 
 // 頁面要定時更新時呼叫；換頁或重畫時自動停止
 export function poll(fn, ms) {
@@ -66,6 +70,7 @@ export async function render({ quiet = false } = {}) {
   if (redirect) { navigate(redirect); return; }
   const params = Object.fromEntries(match.r.keys.map((k, i) => [k, decodeURIComponent(match.m[i + 1])]));
   const samePage = path === lastPath;
+  const look = match.r.opts.staff || match.r.opts.admin ? 'staff' : 'student'; // 後台用另一張樣式表
   if (!samePage) closeModal();
   const y = window.scrollY;
   const focused = samePage ? focusKey() : null;
@@ -75,10 +80,11 @@ export async function render({ quiet = false } = {}) {
     if (currentPath() === path) app.innerHTML = `<div class="skel-rows" aria-busy="true" aria-label="${escText(t('common.loading'))}"><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span></div>`;
   }, 200);
   try {
-    const html = await match.r.page(params);
+    const [html] = await Promise.all([match.r.page(params), loadLook(look)]);
     // 等資料時使用者已經換頁，或同一頁又重畫了一次（定時更新、切換練習模式）：舊的結果不要蓋掉新的
     if (currentPath() !== path || seq !== renderSeq) return;
     if (quiet && samePage && sameAsShown(html)) return;
+    applyLook(look);
     app.innerHTML = html;
     lastHtml = html;
     window.scrollTo(0, samePage ? y : 0);
@@ -89,6 +95,7 @@ export async function render({ quiet = false } = {}) {
     console.error(err);
     if (seq !== renderSeq) return; // 已經有更新的一次重畫，這次的錯誤不用管
     if (samePage) { toast(err.message || String(err)); return; }
+    applyLook(look);
     app.innerHTML = `<div class="phone"><div class="main"><div class="state" role="alert">
       <p class="state__title">${escText(t('common.error'))}</p><p>${escText(err.message || String(err))}</p>
       <button type="button" class="btn btn--primary" data-action="retry">${escText(t('common.retry'))}</button></div></div></div>`;
@@ -130,6 +137,10 @@ function focusHeading() {
 export const rerender = () => render();
 // 定時更新用：資料沒變就不動畫面（使用者按了東西之後的重畫一律用 rerender）
 export const refresh = () => render({ quiet: true });
+// 同上，但使用者正在打字或開著下拉選單時跳過（重畫會打斷中文輸入法選字）
+export const idleRefresh = () => {
+  if (!document.activeElement?.matches('input:not([type=radio], [type=checkbox]), textarea, select')) refresh();
+};
 
 let toastTimer;
 let toastTextTimer;

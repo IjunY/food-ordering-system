@@ -8,7 +8,7 @@ from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
-from app.payments.states import PaymentStatus
+from app.payments.states import PaymentMethod, PaymentStatus
 
 
 class Payment(Base):
@@ -47,6 +47,11 @@ class Payment(Base):
         SAEnum(PaymentStatus, native_enum=False), default=PaymentStatus.PENDING
     )
 
+    # 用哪種方式付的。退款時靠它找到當初收錢的金流商
+    method: Mapped[PaymentMethod] = mapped_column(
+        SAEnum(PaymentMethod, native_enum=False)
+    )
+
     # 交易編號：我們自己產生、交給金流商的唯一編號。金流商通知時會帶著它，我們靠它找到這筆付款。
     # unique=True：資料庫保證不會有兩筆付款用同一個編號
     trade_no: Mapped[str] = mapped_column(String(64), unique=True)
@@ -62,7 +67,8 @@ class Payment(Base):
     # 付款頁網址：同一筆付款再按一次「去付款」時直接沿用（LINE Pay 不能用同一個編號建立兩次交易）
     checkout_url: Mapped[str | None] = mapped_column(String(500), default=None)
 
-    # 金流商那邊的交易編號（LINE Pay 的 transactionId）。確認付款時要和導回來的編號一致
+    # 金流商那邊的交易編號。LINE Pay 的 transactionId：確認付款時要和導回來的編號一致；
+    # 綠界的 TradeNo：付款成功後才有，退款時要用
     provider_ref: Mapped[str | None] = mapped_column(String(64), default=None)
 
     # 付款成功的時間。還沒付款時是 None（資料庫裡是 NULL）
@@ -70,7 +76,8 @@ class Payment(Base):
         DateTime(timezone=True), default=None
     )
 
-    # 退款的時間。沒退過款是 None
+    # 退款的時間。沒退過款是 None。
+    # 狀態是 FAILED／EXPIRED 但這裡有值：錢付得太晚（例如訂單已取消），已經自動退回
     refunded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
     )

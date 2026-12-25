@@ -45,11 +45,11 @@ browser -> proxy (nginx, port 8000) -> app copy 1, 2, 3 -> db (Postgres)
   that change them clear the cache; put new ones on `edit_router` in
   `app/menu/router.py`. After changing the menu directly in the database, wait a
   minute for it to show. If Redis is down, the app reads from the database instead.
-- The `worker` container (`app/worker.py`) does what nobody asks for by opening a
-  page. Every minute it cancels the orders that nobody has paid, or tried to pay, for
-  20 minutes (`UNPAID_FOR` in `app/orders/service.py`); orders to be paid at pickup
-  stay. There is one, however many copies of the app run. What it did:
-  `docker compose logs worker`.
+- The `worker` container (`app/worker.py`) does what nobody asks for by opening a page.
+  Every minute it cancels the orders that nobody has paid, or tried to pay, for 20
+  minutes (`UNPAID_FOR` in `app/orders/unpaid.py`); orders to be paid at pickup stay. It
+  asks ECPay first, which may have been paid without us hearing of it. There is one,
+  however many copies of the app run. What it did: `docker compose logs worker`.
 - The shared volume works because all copies run on one machine. Copies on several
   machines would need shared photo storage (e.g. S3) instead.
 - `docker compose logs app` shows every copy, with its number in front of each line.
@@ -145,7 +145,39 @@ into a database that already has other vendors:
   prices and options and the original notes; items that are sold out or gone
   are skipped and the customer is told which ones.
 - Photos uploaded in the app (`POST /api/uploads`, staff and admins) are saved
-  in `uploads/` (a Docker volume) and served at `/uploads/...`.
+  in `uploads/` (a Docker volume) and served at `/uploads/...`. The student pages
+  show only uploaded photos; a dish without one has an empty frame (the drawings in
+  `frontend/img/` count as "no photo yet").
+
+## The panda
+
+Every student raises a panda with the meals they pick up (`app/pet`,
+`frontend/js/pages/pet.js`). All its rules are at the top of `app/pet/service.py`:
+
+- Every picked-up dish leaves food in the bag: rice, noodles or tea, one portion per
+  NT$50 (rounded, at least one). The kind is worked out from the dish's name and
+  category (`app/menu/food.py`), so vendors have nothing to set. In a group order
+  everyone gets the food of their own dishes.
+- 256 portions raise a panda: 8 meals a week, 2 portions each, for 16 weeks. It eats at
+  most 16 portions a week, so a semester cannot be skipped; what is left in the bag
+  stays there.
+- It becomes a cub at 20%, a teenager at 50% and an adult at 80%, and then takes the form
+  of what it ate most. At 100% it moves to the garden and a new one can start.
+- To change the pace, edit `WEEKS`, `MEALS_A_WEEK` and `PORTIONS_A_MEAL` in
+  `app/pet/service.py`; the app gets the goal from the API. The price rule
+  (`portions`) is also in `frontend/js/pet.js`, because the page of a dish shows what it
+  gives before it is ordered.
+
+| | |
+|---|---|
+| `GET /api/pet` | the panda, the food bag, the garden |
+| `POST /api/pet` | adopt one, or start the next when the current one is grown up |
+| `PATCH /api/pet` | rename it |
+| `POST /api/pet/feed` | give it one portion of `rice`, `noodle` or `tea` |
+
+Only the pandas are stored (table `pets`). The food bag has no table: it is everything
+the student's picked-up orders gave, minus what their pandas ate, so it can never drift
+away from the orders.
 
 ## Demo: opening a new vendor
 
@@ -220,6 +252,26 @@ The pay button goes through the backend's payments module (`app/payments`).
      the server asks LINE Pay to confirm the charge and then shows the pickup
      pass. Works on localhost: LINE Pay only redirects the browser, it does not
      call our server.
+
+- `ecpay`: the ECPay (綠界) **test environment**: credit card and Apple Pay, no real
+  money (`app/payments/ecpay.py`).
+  1. In `.env`: `PAYMENT_PROVIDER=ecpay`, plus the three `PAYMENT_ECPAY_...` lines from
+     `.env.example` (ECPay's public test shop, no account needed), then restart the app.
+  2. Pay with "Credit card": card `4311-9522-2222-2222`, any future date, any 3-digit
+     code; the text-message code is `1234`. ECPay's page also offers a few other
+     wallets, which cannot be turned off.
+  3. "Apple Pay" is only listed in Safari and in browsers on iPhone and iPad.
+  4. ECPay charges on its own page and then sends the result twice: through the
+     customer's browser (`/api/payments/ecpay/result`, works on localhost) and from its
+     server (`/api/payments/ecpay/notify`, only reaches a public address on port 80 or
+     443). Both carry a checksum, which is what the app trusts. If the browser was closed
+     too early, pressing "pay" again asks ECPay first, so nobody pays twice.
+  5. Money that arrives too late (the order was cancelled, or was paid another way) is
+     refunded automatically.
+
+LINE Pay and ECPay can be on together: `PAYMENT_PROVIDER=linepay,ecpay`. Each payment
+remembers how it was made (`payments.method`), so refunds go to the right provider. Keep
+a provider's keys in `.env` after turning it off, or its old orders cannot be refunded.
 
 "Pay at pickup" marks the order (`POST /api/orders/{id}/pay-at-pickup`) instead.
 The vendor's board has four columns: unpaid (pay at counter), paid (not

@@ -15,7 +15,7 @@ from app.payments import repo, service
 from app.payments.config import PaymentSettings, get_payment_settings
 from app.payments.models import Payment
 from app.payments.provider import MockProvider, sign
-from app.payments.states import PaymentStatus, can_transition
+from app.payments.states import PaymentMethod, PaymentStatus, can_transition
 
 Headers = Callable[..., dict[str, str]]
 
@@ -452,6 +452,7 @@ def test_database_refuses_two_active_payments_for_one_order(
         duplicate = Payment(
             order_id=order["id"],
             amount=160,
+            method=PaymentMethod.MOCK,
             trade_no="duplicate",
             expires_at=datetime.now(UTC) + timedelta(minutes=15),
         )
