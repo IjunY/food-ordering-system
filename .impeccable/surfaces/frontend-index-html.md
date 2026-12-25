@@ -9,7 +9,7 @@ related_targets: ["frontend/css/student.css","frontend/js/parts.js","frontend/js
 
 Scope: the shipped plain HTML/CSS/JS frontend in `frontend/`, served by the backend at `/`. Mode: Operate. Student screens are phone-first (one column, at most 480px); vendor and admin screens are desktop/tablet-first.
 
-Two looks: student and sign-in screens follow `DESIGN.md` (The Pixel Campus, `css/student.css`). Vendor and admin screens still follow `DESIGN-vendor.md` (The Purple Boarding Pass, `css/app.css`) until they are redesigned. `js/look.js` switches between the two style sheets.
+Two looks: student and sign-in screens follow `DESIGN.md` (The Pixel Campus, `css/student.css`). Vendor and admin screens share its colours and keep their own layout (`DESIGN-vendor.md`, `css/app.css`). `js/look.js` switches between the two style sheets.
 
 Audience and job: students ordering ahead, watching one status and raising a panda with what they ate; vendor staff advancing orders at a busy counter; an admin opening vendors.
 
