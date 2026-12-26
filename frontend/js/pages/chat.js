@@ -6,7 +6,7 @@
 import { api } from '../api.js';
 import { t, getLang, inLang, loadPhrases } from '../i18n.js';
 import { cart, groupPickup, inPractice, read, remove, session } from '../store.js';
-import { actions, forms, inputs, redirect, poll, toast, announce, confirmDialog, focusKey, restoreFocus } from '../router.js';
+import { actions, forms, inputs, redirect, poll, toast, announce, confirmDialog, focusKey, restoreFocus, swap } from '../router.js';
 import * as C from '../components.js';
 import * as U from '../parts.js';
 import { petName, warmPet } from '../pet.js';
@@ -40,7 +40,7 @@ function draw(bottom) {
   if (!el) return;
   const inside = el.contains(document.activeElement);
   const focused = inside ? focusKey() : null;
-  el.innerHTML = logHtml();
+  swap(el, logHtml());
   restoreFocus(focused);
   // 剛按的按鈕不在了：焦點留在對話裡，用鍵盤或螢幕報讀的人不會被丟回頁首
   if (inside && !el.contains(document.activeElement)) el.focus({ preventScroll: true });

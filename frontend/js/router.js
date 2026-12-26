@@ -22,6 +22,9 @@ export function addRoute(pattern, page, opts = {}) {
   routes.push({ re, keys, page, opts });
 }
 
+// 正在畫的這一頁是從哪一頁來的（同一頁重畫時就是它自己）
+export const cameFrom = () => lastPath;
+
 export function currentPath() {
   return location.hash.slice(1) || 'login';
 }
@@ -86,7 +89,7 @@ export async function render({ quiet = false } = {}) {
     if (currentPath() !== path || seq !== renderSeq) return;
     if (quiet && samePage && sameAsShown(html)) return;
     applyLook(look);
-    app.innerHTML = html;
+    swap(app, html);
     lastHtml = html;
     window.scrollTo(0, samePage ? y : 0);
     lastPath = path;
@@ -114,6 +117,35 @@ export async function render({ quiet = false } = {}) {
   }
 }
 actions.retry = () => render();
+
+// 把 box 裡面換成 html，但正在用的下拉選單留著原本那一個，只換它旁邊的。
+// 換成新的再把焦點放回去的話，iPhone 會以為又點了一次，剛選完選單又打開
+export function swap(box, html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const kept = document.activeElement;
+  const next = kept?.matches('select[id]') && box.contains(kept) ? tpl.content.querySelector(`#${CSS.escape(kept.id)}`) : null;
+  const pairs = [];
+  let [a, b] = [kept, next];
+  while (b && a !== box && b !== tpl.content) {
+    pairs.push([a, b]);
+    [a, b] = [a.parentNode, b.parentNode];
+  }
+  // 沒有在用選單、新的畫面沒有它了，或外面包的層數不一樣：整塊換掉
+  if (!next || a !== box || b !== tpl.content) { box.innerHTML = html; return; }
+  if (kept.value !== next.value) kept.innerHTML = next.innerHTML;
+  for (const [old, now] of pairs) {
+    if (old !== kept) {
+      for (const { name } of [...old.attributes]) if (!now.hasAttribute(name)) old.removeAttribute(name);
+      for (const { name, value } of now.attributes) old.setAttribute(name, value);
+    }
+    const around = [...now.parentNode.childNodes];
+    const at = around.indexOf(now);
+    for (const node of [...old.parentNode.childNodes]) if (node !== old) node.remove();
+    old.before(...around.slice(0, at));
+    old.after(...around.slice(at + 1));
+  }
+}
 
 // 重畫同一頁時把焦點放回原本的控制項（定時更新、選選項、改數量都會重畫整頁）
 export function focusKey() {
