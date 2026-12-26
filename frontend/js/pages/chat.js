@@ -5,7 +5,7 @@
 // 購物車跟其他頁是同一台，在哪一頁改都一樣。對話存在哪裡、用什麼語言見 chat.js，卡片的樣子見 chatcards.js。
 import { api } from '../api.js';
 import { t, getLang, inLang, loadPhrases } from '../i18n.js';
-import { cart, groupPickup, inPractice, read, remove, session } from '../store.js';
+import { cart, groupPickup, read, remove, session } from '../store.js';
 import { actions, forms, inputs, redirect, poll, toast, announce, confirmDialog, focusKey, restoreFocus, swap } from '../router.js';
 import * as C from '../components.js';
 import * as U from '../parts.js';
@@ -26,9 +26,9 @@ const { esc, money } = C;
 const SENT = 20; // 每次給 AI 看的訊息數
 const LIVE = ['pending_payment', 'paid', 'accepted', 'preparing', 'ready'];
 
-// 後端有開 AI 才能聊。使用教學用的是假資料，進行中先不能用
+// 後端有開 AI 才能聊
 let enabled = false;
-const canChat = async () => !inPractice() && session.get()?.user?.role === 'customer' && (enabled ||= await api.assistantEnabled());
+const canChat = async () => session.get()?.user?.role === 'customer' && (enabled ||= await api.assistantEnabled());
 
 // ======================= 畫面 =======================
 // 購物車列：剛剛那張訂單卡上沒有的才需要（卡片本身就是購物車）
@@ -57,7 +57,7 @@ async function paint({ bottom = false } = {}) {
 const toBottom = () => window.scrollTo(0, document.documentElement.scrollHeight);
 const atBottom = () => window.scrollY + window.innerHeight > document.documentElement.scrollHeight - 60;
 
-// 顧客一打開 App 的地方（store.js 的 homeOf）。沒有開 AI、或正在看使用教學，就到攤位頁
+// 顧客一打開 App 的地方（store.js 的 homeOf）。沒有開 AI 就到攤位頁
 export async function startPage() {
   redirect((await canChat()) ? 'chat' : 'home');
   return '';
@@ -92,7 +92,7 @@ export async function chatPage() {
   });
 }
 // 不能聊的時候：老實說為什麼，指一條路
-const closedPage = () => U.page(`${sky()}<div class="msgs">${(inPractice() ? ['chat.after_tour'] : ['chat.soon', 'chat.not_yet']).map((key) => `<div class="msg"><p>${esc(t(key))}</p></div>`).join('')}
+const closedPage = () => U.page(`${sky()}<div class="msgs">${['chat.soon', 'chat.not_yet'].map((key) => `<div class="msg"><p>${esc(t(key))}</p></div>`).join('')}
     <a class="btn" href="#home">${esc(t('cart.browse'))}</a></div>`, { look: 'talk', bottom: under() });
 
 // ======================= 一來一往 =======================

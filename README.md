@@ -293,9 +293,8 @@ into a database that already has other vendors:
 - A vendor that is not accepting orders (`is_accepting_orders = false`) cannot
   receive new orders (409).
 - The app shows vendors, menus, add-ons and orders from the database only.
-  `frontend/js/mock/data.json` is a separate copy used for the first-login
-  tutorial (practice orders never reach the database) and for opening the
-  frontend without a backend.
+  `frontend/js/mock/data.json` is a separate copy, used only when the
+  frontend is opened without a backend.
 - Each vendor has an `area` (`fengyun`, `shuimu`, `snack` or `other`; the home
   page tabs) and a `cover_image_url`. Each menu item has a description,
   `prep_minutes` and `option_groups` (add-ons such as rice amount or toppings).
@@ -368,8 +367,7 @@ away from the orders.
    vendor's own email and phone. The email is where "forgot password" links go.
 2. Sign out, sign in with the temporary login. The vendor first picks its own
    login ID and password ("Set up your account"), then lands on its order
-   board (with a short tutorial that uses practice orders). The temporary login
-   ID stops working; the chosen one can never be changed.
+   board. The temporary login ID stops working; the chosen one can never be changed.
 3. 菜單管理 → 新增品項: names, category, price, prep time, description and
    photo, in Chinese and English. The item appears on the customer side right
    away; 店家設定 changes the store details and photos, and has a "Change

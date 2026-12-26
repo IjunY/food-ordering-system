@@ -11,7 +11,7 @@ const routes = [];
 let timers = [];
 let lastPath = null;
 
-// 每次畫面畫好之後要做的事（使用教學靠這個重新對準要指的元素）
+// 每次畫面畫好之後要做的事
 const renderHooks = [];
 export const onRender = (fn) => renderHooks.push(fn);
 const runRenderHooks = () => renderHooks.forEach((fn) => { try { fn(); } catch (err) { console.error(err); } });
@@ -85,7 +85,7 @@ export async function render({ quiet = false } = {}) {
   }, 200);
   try {
     const [html] = await Promise.all([match.r.page(params), loadLook(look)]);
-    // 等資料時使用者已經換頁，或同一頁又重畫了一次（定時更新、切換練習模式）：舊的結果不要蓋掉新的
+    // 等資料時使用者已經換頁，或同一頁又重畫了一次（定時更新）：舊的結果不要蓋掉新的
     if (currentPath() !== path || seq !== renderSeq) return;
     if (quiet && samePage && sameAsShown(html)) return;
     applyLook(look);

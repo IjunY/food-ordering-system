@@ -223,7 +223,7 @@ A page is, from top to bottom: the scene with the title on its sky, the informat
 
 ## Elevation & Depth
 
-No shadows. Paper lies flat on the ground and is held by its edge. Buttons have a 5px shade along the bottom; while pressed, the shade moves to the top and the text moves down with it. Dialogs, the filter sheet and the tour lie on a dimmed page (ink at 55%).
+No shadows. Paper lies flat on the ground and is held by its edge. Buttons have a 5px shade along the bottom; while pressed, the shade moves to the top and the text moves down with it. Dialogs and the filter sheet lie on a dimmed page (ink at 55%).
 
 ### Shadow Vocabulary
 - **Edge** (`box-shadow: 0 -3px 0 0 #17242E, 0 3px 0 0 #17242E, -3px 0 0 0 #17242E, 3px 0 0 0 #17242E`): the outline of every paper, button and field. Four separate sides leave the corners cut, like a pixel drawing.
@@ -292,7 +292,7 @@ Pandas that finished stand together in a small scene on the pet page, each with 
 Five tabs of 62px with a drawn icon and a word; the current one is yellow. A red dot on 訂單 means an order is ready. The cart bar is one yellow line above the tabs: number of items, the word, the total.
 
 ### Sheet, dialog, message
-The dietary filter comes as a cream sheet from the bottom. A dialog is a white paper in the middle, for questions that need an answer. A message is a small ink paper above the tabs for a few seconds; during the tour it is at the top.
+The dietary filter comes as a cream sheet from the bottom. A dialog is a white paper in the middle, for questions that need an answer. A message is a small ink paper above the tabs for a few seconds.
 
 ### Motion
 Scenes move about nine times a second (110ms), in whole pixels. Page elements do not fade or slide; the one thing that flies across the page is food on its way to the panda. With `prefers-reduced-motion` all scenes stand still and the panda jumps straight to the result.

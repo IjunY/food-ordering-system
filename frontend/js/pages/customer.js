@@ -8,7 +8,6 @@ import { actions, forms, inputs, navigate, redirect, cameFrom, onRender, rerende
 import { icon as lineIcon } from '../icons.js';
 import * as C from '../components.js';
 import * as U from '../parts.js';
-import { maybeStartTour } from '../tour.js';
 import { pickupSlots, slotAllowed, hoursText } from '../pickup.js';
 import * as D from '../diet.js';
 import { petHome, petName, stage, warmPet } from '../pet.js';
@@ -65,9 +64,8 @@ forms.login = async (fd, form) => {
     return U.fieldError(form, 'password', err.status === 401 ? t('login.wrong') : err.message || String(err));
   }
   session.set({ access_token: res.access_token, user: res.user });
-  // 管理員建立的帳號：先選自己的帳號、換密碼（設定完才開始使用教學）
+  // 管理員建立的帳號：先選自己的帳號、換密碼
   if (res.user.must_change_password || res.user.must_choose_username) { navigate('password'); return; }
-  await maybeStartTour(res.user); // 這個帳號第一次登入：開始使用教學
   navigate(homeOf(res.user.role));
 };
 
@@ -156,7 +154,6 @@ forms.register = async (fd, form) => {
   try { res = await api.register(data); } catch (err) { signupError(form, err); return; }
   Object.assign(codeState, { sentTo: '', until: 0 });
   session.set({ access_token: res.access_token, user: res.user });
-  await maybeStartTour(res.user);
   navigate(homeOf(res.user.role));
 };
 
@@ -212,7 +209,6 @@ forms.password = async (fd, form) => {
   }
   session.set({ access_token: res.access_token, user: res.user });
   toast(newId ? t('setup.done', { id: res.user.student_id }) : t('password.done'));
-  await maybeStartTour(res.user);
   navigate(homeOf(res.user.role));
 };
 
@@ -266,7 +262,6 @@ forms.reset = async (fd, form) => {
   session.set({ access_token: res.access_token, user: res.user });
   toast(t('password.done'));
   if (res.user.must_change_password || res.user.must_choose_username) { navigate('password'); return; }
-  await maybeStartTour(res.user);
   navigate(homeOf(res.user.role));
 };
 
@@ -976,6 +971,5 @@ export async function profilePage() {
       ${fields.length ? `<dl>${fields.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="num">${esc(v)}</dd></div>`).join('')}</dl>` : ''}</section>
     <ul class="rows">${me.role === 'customer' ? '' : row(`#${homeOf(me.role)}`, t('profile.dashboard'))}
       ${row('#password', t('password.change'), t('password.change_sub'))}
-      ${me.role === 'admin' ? '' : row('tour-replay', t('tour.replay'), t('tour.replay_sub'))}
       ${row('logout', t('profile.logout'))}</ul>`, { look: 'floor', bottom: U.tabs('profile') });
 }

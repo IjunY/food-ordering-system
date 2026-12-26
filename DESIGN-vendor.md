@@ -129,7 +129,7 @@ Archivo, condensed (width 78), for numbers, codes and prices; Noto Sans TC for e
 
 ## Layout
 
-A 64px top bar that stays in view (brand and stall, pages, person, language, tour, sign out), then the page, at most 1440px wide with 24px around it (16px on small screens). The board has four columns side by side and scrolls sideways on narrow screens. Tables turn into stacked rows below 48rem.
+A 64px top bar that stays in view (brand and stall, pages, person, language, sign out), then the page, at most 1440px wide with 24px around it (16px on small screens). The board has four columns side by side and scrolls sideways on narrow screens. Tables turn into stacked rows below 48rem.
 
 ## Elevation & Shapes
 
