@@ -432,7 +432,7 @@ words then, like 好，加一杯紅茶 (in English: OK, one black tea)."""
 
 ON_SCREEN = """\
 They talk with you while they look at the screen. It shows "say" and the cards as always, and \
-"say" is also spoken.
+nothing is read out.
 - So "say" is one short sentence, the way someone across the table would answer, up to about 25 \
 Chinese characters. Never list dishes, stalls, prices or waits in it: whatever there is to choose \
 from goes in show_items or show_vendors, and the sentence only says what they are or which one \

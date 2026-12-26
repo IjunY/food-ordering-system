@@ -131,7 +131,9 @@ async function respond(said, { spoken = false, early = false, asked = true, whol
   if (means === 'again' && q.again) means = 'no'; // 兩個辨識器又聽成相反的：先當作不要
   if (means === 'again' || (early && means !== 'no' && !q.again)) {
     q.again = true;
-    return [{ text: inChat(() => t('voice.again', { ask: shortOf(q) })), lang: appLang() }];
+    const text = inChat(() => t('voice.again', { ask: shortOf(q) }));
+    if (!readsAll()) toast(text); // 對話裡沒有這一句，不唸就要看得到
+    return [{ text, lang: appLang() }];
   }
   if (spoken && means !== 'no' && changedSince(q)) return unanswered(); // 唸完之後又改過：重唸一次，送出去的一定是唸過的
   return answer(q, means, { words: heard.words, others: asks.slice(1) });
@@ -298,7 +300,7 @@ async function userSays(text) {
   if (!text || waiting()) return;
   await run(() => respond([{ text }]));
 }
-// 做完把結果唸出來：語音模式用說的，不然交給螢幕報讀
+// 做完說結果：語音模式交給 talk.js（要不要唸由它決定），不然交給螢幕報讀
 async function run(work) {
   if (talking()) await doInstead(work);
   else announce((await work()).map((p) => p.text).join(' '));
