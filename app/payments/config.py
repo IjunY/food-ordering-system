@@ -11,13 +11,12 @@ from pydantic import Field, SecretStr, model_validator
 # BaseSettings 會自動從環境變數和 .env 檔讀值
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.payments.states import ECPAY_METHODS, STRIPE_METHODS, PaymentMethod
+from app.payments.states import STRIPE_METHODS, PaymentMethod
 
 # 每家金流商提供哪些付款方式（付款頁照這個順序顯示）
 METHODS_BY_PROVIDER: dict[str, tuple[PaymentMethod, ...]] = {
     "mock": (PaymentMethod.MOCK,),
     "linepay": (PaymentMethod.LINE_PAY,),
-    "ecpay": ECPAY_METHODS,
     "stripe": STRIPE_METHODS,
 }
 
@@ -38,8 +37,10 @@ class PaymentSettings(BaseSettings):
     expire_minutes: int = Field(default=15, gt=0)
 
     # 用哪個金流商：mock（自己網站上的假付款頁）、linepay（LINE Pay）、
-    # ecpay（綠界：信用卡和 Apple Pay）、stripe（信用卡和 Apple Pay，不跳轉）。真的金流商可以同時開，用逗號隔開：linepay,ecpay
+    # stripe（信用卡和 Apple Pay，不跳轉）。真的金流商可以同時開，用逗號隔開：linepay,stripe
     provider: str = "mock"
+    # 正式環境（APP_ENV=prod）也開放假付款頁，只給示範用：誰都可以按「付款成功」，不用付錢
+    mock_in_prod: bool = False
 
     # LINE Pay 的商店資料（provider=linepay 時一定要有）。
     # 到 https://pay.line.me/tw/developers/techsupport/sandbox/creation 申請 sandbox，會寄來 Channel ID 和 Channel Secret
@@ -47,13 +48,6 @@ class PaymentSettings(BaseSettings):
     linepay_channel_secret: SecretStr = SecretStr("")
     # 預設是 sandbox（測試環境，不會真的扣款）；正式上線才改成 https://api-pay.line.me
     linepay_api_url: str = "https://sandbox-api-pay.line.me"
-
-    # 綠界的特店資料（provider 有 ecpay 時一定要有）。測試環境的在 .env.example，是綠界公開給大家用的
-    ecpay_merchant_id: str = ""
-    ecpay_hash_key: SecretStr = SecretStr("")
-    ecpay_hash_iv: SecretStr = SecretStr("")
-    # 預設是測試環境（不會真的扣款）；正式上線才改成 https://payment.ecpay.com.tw
-    ecpay_api_url: str = "https://payment-stage.ecpay.com.tw"
 
     # Stripe 的測試金鑰（provider 有 stripe 時一定要有）。publishable 會給瀏覽器，secret 絕對不行
     stripe_publishable_key: str = ""
@@ -68,6 +62,19 @@ class PaymentSettings(BaseSettings):
         """顧客現在可以選的線上付款方式。"""
         return [m for name in self.providers for m in METHODS_BY_PROVIDER[name]]
 
+    def mock_allowed(self, app_env: str) -> bool:
+        """假付款頁現在能不能用。正式環境預設不行，免得忘了設定金流，大家都不用付錢。"""
+        return "mock" in self.providers and (app_env != "prod" or self.mock_in_prod)
+
+    def check_for(self, app_env: str) -> None:
+        """啟動時就檢查（app/main.py），不要等到第一個人付款才發現付不了。"""
+        if "mock" in self.providers and not self.mock_allowed(app_env):
+            raise ValueError(
+                "APP_ENV=prod needs PAYMENT_PROVIDER=linepay,stripe (or one of them). "
+                "To use the pretend payment page on a public site, for a demo, "
+                "set PAYMENT_MOCK_IN_PROD=true"
+            )
+
     @model_validator(mode="after")
     def known_providers(self) -> Self:
         names = self.providers
@@ -78,19 +85,6 @@ class PaymentSettings(BaseSettings):
         # 假付款頁誰都能按「付款成功」，不能和真的金流商一起開
         if "mock" in names and len(names) > 1:
             raise ValueError("PAYMENT_PROVIDER=mock cannot be combined with others")
-        return self
-
-    @model_validator(mode="after")
-    def ecpay_needs_keys(self) -> Self:
-        if "ecpay" in self.providers and not (
-            self.ecpay_merchant_id
-            and self.ecpay_hash_key.get_secret_value()
-            and self.ecpay_hash_iv.get_secret_value()
-        ):
-            raise ValueError(
-                "PAYMENT_PROVIDER=ecpay needs PAYMENT_ECPAY_MERCHANT_ID, "
-                "PAYMENT_ECPAY_HASH_KEY and PAYMENT_ECPAY_HASH_IV in .env"
-            )
         return self
 
     @model_validator(mode="after")

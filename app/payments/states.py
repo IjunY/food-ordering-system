@@ -14,19 +14,18 @@ class PaymentStatus(StrEnum):
 
 
 class PaymentMethod(StrEnum):
-    """顧客選的線上付款方式。每一種都只屬於一家金流商（見 config.py 的 METHODS_BY_PROVIDER）。"""
+    """顧客選的線上付款方式。能選的每一種都只屬於一家金流商（見 config.py 的 METHODS_BY_PROVIDER）。"""
 
     MOCK = "mock"  # 假付款頁
     LINE_PAY = "line_pay"  # LINE Pay
-    CREDIT_CARD = "credit_card"  # 綠界
-    APPLE_PAY = "apple_pay"  # 綠界
+    # 以前走綠界的兩種。已經不能選，也不能退款，留著是因為舊訂單還要顯示
+    CREDIT_CARD = "credit_card"
+    APPLE_PAY = "apple_pay"
     STRIPE = "stripe"  # Stripe 的信用卡，不跳轉
     # Stripe 的 Apple Pay，不跳轉。資料庫存的是左邊的名稱，那個欄位最多 11 個字元，所以用縮寫
     STRIPE_AP = "stripe_apple"
 
 
-# 走綠界的付款方式
-ECPAY_METHODS = (PaymentMethod.CREDIT_CARD, PaymentMethod.APPLE_PAY)
 # 走 Stripe 的付款方式
 STRIPE_METHODS = (PaymentMethod.STRIPE, PaymentMethod.STRIPE_AP)
 

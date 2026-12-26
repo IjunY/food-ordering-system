@@ -40,7 +40,7 @@ const fail = (msg) => { throw new Error(msg); };
 const me = () => session.get()?.user ?? fail('Not signed in');
 
 // ---------- 排隊與等候時間（Demo 用的簡單算法，不是重點） ----------
-const isActive = (o) => ['paid', 'accepted', 'preparing'].includes(o.status) || (o.status === 'pending_payment' && o.payment_confirmed);
+const isActive = (o) => ['paid', 'accepted', 'preparing'].includes(o.status);
 function estimate(d, r) {
   const active = d.orders.filter((o) => o.restaurant_id === r.id && isActive(o)).length;
   const wait_minutes = r.base_wait + active * 2;
@@ -72,7 +72,7 @@ function outRestaurant(d, r) {
     queue_count: e.queue_count, wait_minutes: e.wait_minutes,
     image_url: r.image_url, cover_image_url: r.cover_image_url, phone: r.phone,
     owner_account: r.owner_account, today_order_count: r.today_order_count,
-    allow_cash_on_pickup: r.allow_cash_on_pickup, allow_scheduled_pickup: r.allow_scheduled_pickup, pickup_hours: r.pickup_hours || [],
+    allow_scheduled_pickup: r.allow_scheduled_pickup, pickup_hours: r.pickup_hours || [],
     concurrent_capacity: r.concurrent_capacity, pickup_hold_minutes: r.pickup_hold_minutes,
     kinds: kindsOf(r.name.zh, (d.menus[r.id]?.items || []).map((i) => ({ name: i.name.zh, category: d.menus[r.id].categories.find((c) => c.id === i.category_id)?.name.zh ?? '' }))),
     // 首頁搜尋用：店名和品項名稱，中英文都比對（和 real/api.js 同一個格式）
@@ -241,7 +241,7 @@ export async function listPaymentMethods() {
   return PAYMENT_METHODS.map((m) => ({ method: m.method, short: loc(m.short), label: loc(m.label), hint: loc(m.hint) }));
 }
 
-// 模擬付款：一律成功。到店付款不算付清，但訂單直接進店家的「新訂單」
+// 模擬付款：一律成功
 export async function pay(order_id, method) {
   await sleep(500);
   const d = db();
@@ -250,13 +250,9 @@ export async function pay(order_id, method) {
   o.payment_method = method;
   o.payment_confirmed = true;
   o.confirmed_at = iso();
-  if (method === 'cash_on_pickup') {
-    o.payment_status = 'unpaid';
-  } else {
-    o.payment_status = 'paid';
-    o.status = 'paid';
-    o.status_history.push({ status: 'paid', at: o.confirmed_at });
-  }
+  o.payment_status = 'paid';
+  o.status = 'paid';
+  o.status_history.push({ status: 'paid', at: o.confirmed_at });
   save(d);
   return { payment_id: 'p' + Date.now(), status: 'succeeded' };
 }
@@ -294,7 +290,7 @@ export async function adminListOrders() {
   const list = d.orders.filter((o) => o.restaurant_id === rid);
   list.forEach(tick);
   save(d);
-  return list.filter((o) => ['paid', 'accepted', 'preparing', 'ready'].includes(o.status) || (o.status === 'pending_payment' && o.payment_confirmed))
+  return list.filter((o) => ['paid', 'accepted', 'preparing', 'ready'].includes(o.status))
     .sort((a, b) => (a.pickup_time || a.created_at).localeCompare(b.pickup_time || b.created_at)).map((o) => outOrder(d, o));
 }
 

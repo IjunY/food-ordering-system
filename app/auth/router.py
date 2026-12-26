@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from app.auth import service
 from app.auth.dependencies import DbSession, SafeSession, SignedInUser
 from app.auth.emails import password_reset_email, signup_code_email
-from app.auth.limits import LimitsLogin
+from app.auth.limits import LimitsEmails, LimitsLogin
 from app.auth.models import User
 from app.auth.schemas import (
     EmailCodeRequest,
@@ -25,7 +25,11 @@ from app.mail.sender import Mailer, get_mailer, send_quietly
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register/send-code", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/register/send-code",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[LimitsEmails],
+)
 def send_signup_code(
     data: EmailCodeRequest,
     session: DbSession,
@@ -35,7 +39,7 @@ def send_signup_code(
     """Step 1 of signing up: emails a 6-digit code to this address.
 
     409 if the address already has an account; 429 if a code went out less than a
-    minute ago. The email goes out after the response.
+    minute ago, or after too many emails from one address (then with Retry-After). The email goes out after the response.
     """
     code = service.send_signup_code(session, data.email)
     minutes = int(service.CODE_VALID_FOR.total_seconds() // 60)
@@ -85,7 +89,11 @@ def change_password(
     return _token_response(user, request)
 
 
-@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[LimitsEmails],
+)
 def forgot_password(
     data: PasswordResetRequest,
     request: Request,

@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, OperationalError
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import Response
 from starlette.types import Scope
@@ -24,6 +24,7 @@ from app.core.metrics import router as metrics_router
 from app.groups.router import router as groups_router
 from app.menu.router import router as menu_router
 from app.orders.router import router as orders_router
+from app.payments.config import get_payment_settings
 from app.payments.router import router as payments_router
 from app.pet.router import router as pet_router
 from app.reports.router import router as reports_router
@@ -52,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # If not a test (settings == None) - get settings from .env
     if settings is None:
         settings = get_settings()
+        get_payment_settings().check_for(settings.app_env)
     app = FastAPI(title="Food Ordering System", version="0.1.0")
 
     app.state.app_settings = settings
@@ -91,6 +93,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=503,
             content={"detail": "The server is busy. Please try again."},
         )
+
+    # Something the database cannot store or look up, e.g. an id with 30 digits
+    @app.exception_handler(DataError)
+    def handle_impossible_value(request: Request, exc: DataError) -> JSONResponse:
+        logger.warning("Impossible value on %s: %s", request.url.path, exc.orig)
+        return JSONResponse(status_code=422, content={"detail": "Invalid value"})
 
     app.add_middleware(MetricsMiddleware)
     app.include_router(metrics_router)

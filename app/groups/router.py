@@ -68,7 +68,7 @@ def checkout(
     code: str, data: GroupCheckout, session: DbSession, user: CurrentUser
 ) -> GroupRead:
     """The host places one order with everyone's lines; it is then paid like any order
-    (POST /api/payments/... or /api/orders/{id}/pay-at-pickup)."""
+    (POST /api/payments)."""
     return _read(session, user, service.checkout(session, user, code, data))
 
 

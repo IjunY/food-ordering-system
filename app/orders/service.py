@@ -206,6 +206,9 @@ def place_order(
                 for_name=for_name,
             )
         )
+    if sum(line.quantity * line.unit_price for line in lines) <= 0:
+        # Nothing to pay, so it could never be paid, and the kitchen would not get it
+        raise BadRequestError("An order needs at least one item that is not free")
     order = Order(
         user_id=user.id,
         vendor_id=vendor_id,
@@ -263,15 +266,15 @@ def _change_status(
     providers: PaymentProviders,
 ) -> Order:
     """Moves the order on (the caller has locked its row). The kitchen only starts on an
-    order that is paid, or that the customer pays at the counter. A cancelled order that
-    was paid online is refunded first; if the refund fails, nothing changes (502).
+    order that is paid. A cancelled order that was paid is refunded first; if the refund
+    fails, nothing changes (502).
     """
     if new_status not in ALLOWED_TRANSITIONS[order.status]:
         raise ConflictError(
             f"Cannot change an order from '{order.status.value}' to '{new_status.value}'"
         )
-    if new_status is OrderStatus.PREPARING and not (
-        order.pay_at_pickup or payments_repo.has_paid_payment(session, order.id)
+    if new_status is OrderStatus.PREPARING and not payments_repo.has_paid_payment(
+        session, order.id
     ):
         # The board does not show these; this is for anything else that calls the API
         raise ConflictError("This order has not been paid yet")
@@ -322,22 +325,6 @@ def cancel_order(
                 "This order is already being prepared and can no longer be cancelled"
             )
     return _change_status(session, order, OrderStatus.CANCELLED, providers)
-
-
-def choose_pay_at_pickup(session: Session, user: User, order_id: int) -> Order:
-    """The customer will pay at the counter instead of online; the order then shows
-    up on the vendor's board as unpaid."""
-    order = get_order(session, user, order_id, for_update=True)
-    if order.user_id != user.id:
-        # staff and admins can see the order, but only the customer decides how to pay
-        raise ForbiddenError("Only the customer who placed the order can choose this")
-    if order.status is not OrderStatus.CONFIRMING:
-        raise ConflictError("This order is no longer waiting for payment")
-    if payments_repo.has_paid_payment(session, order.id):
-        raise ConflictError("This order is already paid")
-    order.pay_at_pickup = True
-    session.commit()
-    return order
 
 
 def options_label(options: list[dict[str, Any]]) -> dict[str, str] | None:

@@ -54,8 +54,8 @@ class Order(Base):
     # Indexed because "my orders" filters on it.
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
 
-    # The customer chose to pay at the counter when picking up (no online payment).
-    # Such orders go to the vendor's board as "unpaid, pay at counter".
+    # The customer paid at the counter. Only older orders: this is no longer offered, but
+    # they still show up in the history and the vendor's reports.
     pay_at_pickup: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     # The time the customer booked to pick up (on a 15-minute mark); None means

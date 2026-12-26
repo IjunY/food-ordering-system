@@ -16,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from app.core.config import get_settings
+from app.payments.config import get_payment_settings
 
 DOCKERFILE = Path(__file__).resolve().parents[1] / "Dockerfile"
 
@@ -32,11 +33,15 @@ def _dockerfile_cmd() -> list[str]:
 
 @pytest.fixture
 def container_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    # docker-compose injects DATABASE_URL; mimic that without touching a real DB.
+    # docker-compose injects these; mimic that without touching a real DB.
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/db")
+    monkeypatch.setenv("PAYMENT_WEBHOOK_SECRET", "test-only-0123456789-0123456789-0123")
+    monkeypatch.setenv("PAYMENT_PROVIDER", "mock")
     get_settings.cache_clear()
+    get_payment_settings.cache_clear()
     yield
     get_settings.cache_clear()
+    get_payment_settings.cache_clear()
 
 
 def test_dockerfile_cmd_loads_the_app(container_env: None) -> None:

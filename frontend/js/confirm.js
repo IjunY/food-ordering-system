@@ -8,11 +8,11 @@
 // 一題是一份資料，跟著問它的那則訊息存起來（asks），重新整理也還在：
 //   { kind, pay: 怎麼付（way，見 pay.js）, rid（攤位）／oid（訂單）／code（團購）, … }
 import { t, inLang, problem } from './i18n.js';
-import { cart, cartTotal, groupPickup, read, write } from './store.js';
+import { cart, cartTotal, groupPickup } from './store.js';
 import * as C from './components.js';
 import { takesOrders } from './parts.js';
 import { knownStall, chosenOf, defaultChoices } from './stalls.js';
-import { canPayOnline, methodOf, offered, payOrder, unpaid, wayOf } from './pay.js';
+import { methodOf, offered, payOrder, unpaid } from './pay.js';
 import { pickupSlots, slotAllowed } from './pickup.js';
 import { talking, readsAll } from './talk.js';
 import { answerIn, saysTo, saysOrder } from './yesno.js';
@@ -25,8 +25,6 @@ const { money } = C;
 const STALE = 10 * 60000; // 問了這麼久才說「好」，不知道是在說什麼
 
 export const cardsFor = (q) => (q.code ? { groups: [q.code] } : q.oid ? { orders: [q.oid] } : q.rid ? { checkout: [q.rid], pay: { [`r${q.rid}`]: q.pay } } : {});
-const leavesPage = (q) => methodOf(q.pay) !== methodOf('counter'); // 線上付款：送出後要打開付款頁
-const sendsWith = (q) => (leavesPage(q) ? 'open' : 'send');
 const wayText = (q) => t(`way.${methodOf(q.pay)}`);
 const midSentence = (text) => text.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()); // 接在句子中間（英文）
 const hosting = (code) => { const g = knownGroup(code); return isOpen(g) && g.is_host ? g : null; };
@@ -36,9 +34,9 @@ const place = (g) => ({ host: g.host_name, name: g.restaurant_name });
 // short：問句；full：第一次問的時候，多說一點；no：說不要之後回什麼；chips：[按了等於回答什麼, 字]；yes：做，回傳說結果的那則訊息
 const KINDS = {
   order: {
-    about: sendsWith, pays: true,
+    about: () => 'open', pays: true,
     open: ({ rid }) => !!cart.store(rid) && !!knownStall(rid) && takesOrders(knownStall(rid).r),
-    short: (q) => (q.named ? t('ask.of', { name: knownStall(q.rid).r.name }) : '') + t(leavesPage(q) ? 'ask.open' : 'ask.send', { way: wayText(q) }),
+    short: (q) => (q.named ? t('ask.of', { name: knownStall(q.rid).r.name }) : '') + t('ask.open', { way: wayText(q) }),
     full: (q) => {
       if (readsAll()) return readOrder(q);
       if (talking()) q.stamp = stampOf(q.rid); // 看著卡片用說的：內容在卡片上，問一句就好。之後改過的要再問一次
@@ -47,9 +45,9 @@ const KINDS = {
     no: 'no.order', yes: sendOrder,
   },
   pay: {
-    about: sendsWith, pays: true,
+    about: () => 'open', pays: true,
     open: ({ oid }) => !!orderOf(oid) && unpaid(orderOf(oid)),
-    short: (q) => t(leavesPage(q) ? 'ask.pay_open' : 'ask.pay_send', { way: wayText(q), no: orderOf(q.oid).pickup_number, price: money(orderOf(q.oid).total) }),
+    short: (q) => t('ask.pay_open', { way: wayText(q), no: orderOf(q.oid).pickup_number, price: money(orderOf(q.oid).total) }),
     no: 'no.pay', yes: (q, others) => pay(say(() => t('pay.redirecting'), cardsFor(q)), q, others),
   },
   cancel: {
@@ -59,11 +57,11 @@ const KINDS = {
     no: 'no.cancel', yes: cancelOrder, chips: () => [['yes', 'chat.cancel'], ['no', 'chat.keep']],
   },
   gsend: {
-    about: sendsWith, pays: true,
+    about: () => 'open', pays: true,
     open: ({ code }) => !!hosting(code)?.total,
-    short: (q) => t(leavesPage(q) ? 'ask.gsend_open' : 'ask.gsend', { way: wayText(q) }),
+    short: (q) => t('ask.gsend_open', { way: wayText(q) }),
     full: askSendGroup,
-    no: 'no.gsend', yes: sendGroup, chips: () => [['counter', 'yes.gsend'], ...(canPayOnline() ? [['online', 'yes.gsend_online']] : []), ['no', 'chat.keep']],
+    no: 'no.gsend', yes: sendGroup, chips: () => [['yes', 'yes.gsend_online'], ['no', 'chat.keep']],
   },
   gcancel: {
     about: () => 'cancel',
@@ -174,7 +172,7 @@ export async function settle(q, means, others = []) {
   let m;
   try {
     m = means === 'no' ? say(() => t(KINDS[q.kind].no))
-      : await KINDS[q.kind].yes(isWay(means) ? { ...q, pay: wayOf(methodOf(means)) } : q, others);
+      : await KINDS[q.kind].yes(isWay(means) ? { ...q, pay: methodOf(means) } : q, others);
   } catch (err) { // 例如剛好賣完了、店家關了
     console.error(err);
     m = say(errorText(err), cardsFor(q));
@@ -221,17 +219,13 @@ function readOrder(q) {
   const removed = Object.keys(before?.dishes ?? {}).some((id) => !now.dishes[id]); // 有拿掉的：剩下的再唸一次比較清楚
   const dishes = Object.keys(now.dishes).filter((id) => !before || removed || before.dishes[id] !== now.dishes[id]).map((id) => now.dishes[id]);
   const facts = [t('voice.total', { price: money(cartTotal(cart.store(q.rid))) }), now.when !== before?.when && now.when, now.pay !== before?.pay && now.pay];
-  // 看不到按鈕，前兩次告訴他也可以先付
-  const told = read('pay_hint', 0);
-  if (!leavesPage(q) && canPayOnline() && !before && told < 2) { write('pay_hint', told + 1); facts.push(t('voice.pay_hint')); }
   return t('voice.order', {
     stall: s.r.name, dishes: dishes.length ? t('voice.dishes', { list: dishes.join(t('voice.sep')) }) : t('chat.comma'),
     facts: facts.filter(Boolean).join(t('chat.comma')),
-  }) + t(leavesPage(q) ? 'voice.ask_open' : 'voice.ask_send');
+  }) + t('voice.ask_open');
 }
 
 // ======================= 做 =======================
-export const sentText = (o) => t('chat.paid_cash', { no: o.pickup_number, price: money(o.total) });
 // 說一聲結果，團購的卡片放在下面
 function said(code, text) {
   seen(code);
@@ -245,15 +239,17 @@ async function sendOrder(q, others) {
   cart.clearStore(q.rid);
   delete readOut[q.rid];
   keepOrder(order);
+  // 店家在這段時間改了價格：先說現在多少錢，再問一次
+  if (order.repriced) return Object.assign(say(() => t('ask.price_diff', { price: money(order.total) }), { orders: [order.id] }), { asks: [{ kind: 'pay', oid: order.id, pay: q.pay }] });
   return pay(say(() => t('chat.placed'), { orders: [order.id] }), { oid: order.id, pay: q.pay }, others);
 }
-// 付這張訂單，note 那則訊息改成結果。線上付款會離開這一頁，付完再回來（pages/chat.js 的 backFromPayment），
+// 付這張訂單，note 那則訊息改成結果。付款會離開這一頁，付完再回來（pages/chat.js 的 backFromPayment），
 // 所以先說了「訂單建好了」：付款沒完成也找得到這張單
 async function pay(note, { oid, code, pay: way }, others) {
   try {
     await payOrder(oid, methodOf(way), { code, asks: others, talk: talking() });
     await Promise.all([freshOrder(oid), code && loadGroup(code)]).catch(console.error); // 付好了，畫面晚一點更新沒關係
-    note.text = inChat(() => sentText(orderOf(oid)));
+    note.text = inChat(() => t('chat.paid'));
   } catch (err) {
     console.error(err);
     note.text = errorText(err);

@@ -165,7 +165,8 @@ def change_password(
         if new_student_id is None:
             raise BadRequestError("Choose your own login ID")
         if new_student_id != user.student_id:
-            if repo.get_by_student_id(session, new_student_id) is not None:
+            owner = repo.get_by_student_id(session, new_student_id)
+            if owner is not None and owner.id != user.id:
                 raise ConflictError("This login ID is already taken")
             user.student_id = new_student_id
         user.must_choose_username = False

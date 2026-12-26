@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from paying import pay_order
 from sqlalchemy import select
 
 from app.auth.states import UserRole
@@ -113,8 +114,7 @@ def menu(client: TestClient, staff: H, vendor_id: int) -> dict[str, int]:
 def finish(
     client: TestClient, student: H, staff: H, order_id: int, last: str = "picked up"
 ) -> None:
-    paying = client.post(f"/api/orders/{order_id}/pay-at-pickup", headers=student)
-    assert paying.status_code == 200, paying.text
+    pay_order(client, student, order_id)
     for status in ("preparing", "ready", "picked up"):
         response = client.patch(
             f"/api/orders/{order_id}/status", json={"status": status}, headers=staff

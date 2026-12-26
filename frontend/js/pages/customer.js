@@ -115,7 +115,7 @@ const SIGNUP_ERRORS = [
   [/\bphone_number String/, 'register.err.phone_format', 'phone_number'],
 ];
 function signupError(form, err) {
-  const hit = SIGNUP_ERRORS.find(([re]) => re.test(err.message || ''));
+  const hit = SIGNUP_ERRORS.find(([re]) => re.test(err.detail ?? err.message ?? ''));
   if (hit) U.fieldError(form, hit[2], t(hit[1]));
   else toast(err.message || String(err));
 }
@@ -134,7 +134,7 @@ actions['send-code'] = async (_, el) => {
     toast(res?.demo_code ? t('register.code_demo', { code: res.demo_code }) : t('register.code_toast', { email }));
     form.elements.email_code.focus();
   } catch (err) {
-    if (err.status === 429) codeState.until = Date.now() + CODE_COOLDOWN * 1000;
+    if (err.status === 429 && !err.retryAfter) codeState.until = Date.now() + CODE_COOLDOWN * 1000;
     signupError(form, err);
   } finally {
     const btn = document.getElementById('code-btn');
@@ -757,6 +757,10 @@ export async function placeOrder(rid) {
     pickup_time,
   });
   delete checkouts[rid];
+  if (order.total !== cartTotal(g)) {
+    repriced[order.id] = cartTotal(g);
+    order.repriced = true;
+  }
   return order;
 }
 actions.checkout = async (d, el) => {
@@ -775,20 +779,20 @@ actions.checkout = async (d, el) => {
 
 // ======================= 付款 =======================
 const payState = { method: 'line_pay' };
+const repriced = {}; // 訂單 → 購物車寫的金額。放進購物車之後店家改了價格，付款頁要說
 export async function payPage({ oid }) {
   const [o, methods] = await Promise.all([api.getOrder(oid), api.listPaymentMethods()]);
-  if (o.status !== 'pending_payment' || o.payment_method) { redirect(`order-${oid}`); return ''; }
-  const rest = await api.getRestaurant(o.restaurant_id);
-  const list = methods.filter((m) => m.method !== 'cash_on_pickup' || rest.allow_cash_on_pickup);
-  if (!list.some((m) => m.method === payState.method)) payState.method = list[0].method;
-  const way = list.find((m) => m.method === payState.method);
+  if (o.status !== 'pending_payment') { redirect(`order-${oid}`); return ''; }
+  if (!methods.some((m) => m.method === payState.method)) payState.method = methods[0].method;
+  const way = methods.find((m) => m.method === payState.method);
   return U.page(`${U.plain(t('pay.title'), { back: `order-${o.id}` })}
     <section class="tick"><div class="top"><div><span>${esc(t('pay.amount_due'))}</span><b class="huge pix num">${money(o.total)}</b></div></div><div class="perf"></div>
       <dl class="num">${orderLines(o)}<div><dt>${esc(o.restaurant_name)}</dt><dd class="wrap">${esc(readyAt(o))}</dd></div></dl></section>
+    ${repriced[oid] && repriced[oid] !== o.total ? `<p class="lead err" role="alert">${esc(t('pay.repriced', { before: money(repriced[oid]), now: money(o.total) }))}</p>` : ''}
     ${['failed', 'expired'].includes(o.payment_attempt) ? `<p class="lead err" role="alert">${esc(t('pay.retry_note'))}</p>` : ''}
-    <fieldset class="ways"><legend class="pix">${esc(t('pay.choose'))}</legend>${list.map((m) => U.option({ id: `pay-${m.method}`, name: 'method', value: m.method, on: m === way, text: esc(m.label), input: 'pick-method' })).join('')}</fieldset>
+    <fieldset class="ways"><legend class="pix">${esc(t('pay.choose'))}</legend>${methods.map((m) => U.option({ id: `pay-${m.method}`, name: 'method', value: m.method, on: m === way, text: esc(m.label), input: 'pick-method' })).join('')}</fieldset>
     <p class="hint">${esc(t('pay.unpaid_note'))}</p>`, {
-    bottom: U.dock(`<button type="button" class="btn" data-action="pay" data-oid="${esc(oid)}" data-rid="${esc(o.restaurant_id)}"><span>${esc(t(way.method === 'cash_on_pickup' ? 'pay.place_cash' : 'pay.now'))}</span> ${U.price(o.total)}</button>${way.hint ? `<p>${esc(way.hint)}</p>` : ''}`, 'tall'),
+    bottom: U.dock(`<button type="button" class="btn" data-action="pay" data-oid="${esc(oid)}" data-rid="${esc(o.restaurant_id)}"><span>${esc(t('pay.now'))}</span> ${U.price(o.total)}</button>${way.hint ? `<p>${esc(way.hint)}</p>` : ''}`, 'tall'),
   });
 }
 inputs['pick-method'] = (el) => { payState.method = el.value; rerender(); };
@@ -805,7 +809,7 @@ actions.pay = async (d, el) => {
     throw err;
   }
   if (res.status === 'redirect') {
-    // 線上付款：到金流商的付款頁（LINE Pay、綠界或後端的模擬付款頁），付完會被導回這張單的取餐券
+    // 線上付款：到付款頁（LINE Pay、站內的刷卡頁或後端的模擬付款頁），付完會被導回這張單的取餐券
     // 購物車只清掉這一家，其他家的還留著等之後結帳
     cart.clearStore(d.rid);
     el.querySelector('span').textContent = t('pay.redirecting');
@@ -820,9 +824,8 @@ actions.pay = async (d, el) => {
 // ======================= 付款完成 =======================
 // 付款完回到 #paid-…（後端 app/payments/router.py 也是導到這裡）：直接看訂單狀態，用提示說付款成功
 export async function paidPage({ oid }) {
-  const o = await api.getOrder(oid);
   redirect(`order-${oid}`);
-  toast(t(o.payment_method === 'cash_on_pickup' ? 'paid.title_cash' : 'paid.title'));
+  toast(t('paid.title'));
   return '';
 }
 

@@ -245,3 +245,31 @@ def test_a_refused_token_is_not_renewed(client: TestClient, settings: Settings) 
     response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
     assert security.RENEWED_TOKEN_HEADER not in response.headers
+
+
+# ---------- capital letters in the login ID ----------
+def test_capital_letters_in_the_login_id_do_not_matter(client: TestClient) -> None:
+    register(client, student_id="x112062301")
+    assert login(client, "X112062301", ALICE["password"])
+    again = sign_up(
+        client, {**ALICE, "student_id": "X112062301", "email": "bob@example.com"}
+    )
+    assert again.status_code == 409
+    assert "student ID" in again.json()["detail"]
+
+
+def test_older_accounts_that_differ_in_capitals_both_work(client: TestClient) -> None:
+    register(client, student_id="x112062301")
+    register(client, student_id="b112062302", email="bob@example.com")
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        bob = session.scalar(select(User).where(User.student_id == "b112062302"))
+        bob.student_id = "X112062301"
+        session.commit()
+    for student_id, email in (
+        ("x112062301", "alice@example.com"),
+        ("X112062301", "bob@example.com"),
+    ):
+        headers = {
+            "Authorization": f"Bearer {login(client, student_id, ALICE['password'])}"
+        }
+        assert client.get("/api/auth/me", headers=headers).json()["email"] == email

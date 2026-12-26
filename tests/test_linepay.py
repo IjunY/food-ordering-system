@@ -369,11 +369,9 @@ def test_a_failed_refund_leaves_the_order_as_it_was(
     assert _refund_ref(client, order["id"]) is None
 
 
-def test_orders_paid_at_the_counter_are_not_refunded_online(
+def test_orders_nobody_paid_are_not_refunded(
     client: TestClient, line_pay: FakeLinePay, customer: dict[str, str], order: dict
 ) -> None:
-    client.post(f"/api/orders/{order['id']}/pay-at-pickup", headers=customer)
-
     cancelled = client.post(f"/api/orders/{order['id']}/cancel", headers=customer)
 
     assert cancelled.status_code == 200, cancelled.text

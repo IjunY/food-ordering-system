@@ -84,7 +84,7 @@ class Facts:
     orders: Sequence[OrderRead]
     groups: Sequence[GroupRead]
     nickname: str | None  # what they called themselves in their last group order
-    methods: Sequence[PaymentMethod]  # to pay online with
+    methods: Sequence[PaymentMethod]  # to pay with
 
 
 _DIGITS = str.maketrans("二三四五六七八九", "23456789")
@@ -302,7 +302,7 @@ def _way(how: How, facts: Facts) -> How:
     if isinstance(how, PaymentMethod) and how not in facts.methods:
         if PaymentMethod.MOCK in facts.methods:
             return "online"  # the test page stands in for all of them
-        ways = ", ".join(["counter", *facts.methods])
+        ways = ", ".join(facts.methods)
         raise Problems([f"They cannot pay with {how} here, only with: {ways}"])
     return how
 

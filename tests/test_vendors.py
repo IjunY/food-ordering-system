@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
+from paying import pay_order
 
 from app.auth.states import UserRole
 
@@ -251,7 +252,7 @@ def test_queue_count_shows_orders_waiting(
     ]
     assert queue() == 3
     # Ready and cancelled orders are no longer waiting
-    client.post(f"/api/orders/{ids[0]}/pay-at-pickup", headers=customer)
+    pay_order(client, customer, ids[0])
     client.patch(
         f"/api/orders/{ids[0]}/status", json={"status": "preparing"}, headers=staff
     )

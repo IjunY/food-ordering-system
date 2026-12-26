@@ -22,7 +22,6 @@ from app.core.errors import (
 from app.orders.states import OrderStatus
 from app.payments import order_gateway, repo
 from app.payments.config import PaymentSettings
-from app.payments.ecpay import EcpayProvider, EcpayResult
 from app.payments.models import Payment
 from app.payments.provider import (
     LinePayProvider,
@@ -32,7 +31,6 @@ from app.payments.provider import (
 from app.payments.registry import PaymentProviders
 from app.payments.schemas import CallbackPayload, StripePayResult
 from app.payments.states import (
-    ECPAY_METHODS,
     STRIPE_METHODS,
     PaymentMethod,
     PaymentStatus,
@@ -97,7 +95,7 @@ def _finish(session: Session, payment: Payment, success: bool) -> Payment:
     # 如果訂單在付款途中被取消了（不再是「確認中」），就算金流商說成功，
     # 也不能標成已付款，否則會出現「已取消卻已付款」的訂單。
     # （LINE Pay 不會走到這裡：confirm_linepay 看到訂單取消了就不向 LINE Pay 確認扣款。
-    #   綠界也不會：_settle_ecpay 看到訂單取消了就退款。
+    #   Stripe 也不會：_settle_charged 看到訂單取消了就退款。
     #   已經付好款的訂單之後才被取消，錢由 refunds.py 退回）
     order = order_gateway.get_order_for_callback(session, payment.order_id)
     order_open = order is not None and order.status == OrderStatus.CONFIRMING
@@ -115,25 +113,9 @@ def _finish(session: Session, payment: Payment, success: bool) -> Payment:
     return payment
 
 
-def _settle_ecpay(
-    session: Session, provider: EcpayProvider, payment: Payment, result: EcpayResult
-) -> Payment:
-    """把綠界說的結果記到付款上。payment 要先鎖住；result 的檢查碼要先驗過。"""
-    if result.amount != payment.amount:
-        session.rollback()
-        raise BadRequestError("Amount does not match")
-
-    if not result.paid:
-        if payment.status == PaymentStatus.PENDING:
-            payment.status = PaymentStatus.FAILED
-        session.commit()
-        return payment
-    return _settle_charged(session, provider, payment, result.ecpay_no)
-
-
 def _settle_charged(
     session: Session,
-    provider: EcpayProvider | StripeProvider,
+    provider: StripeProvider,
     payment: Payment,
     provider_ref: str,
 ) -> Payment:
@@ -142,7 +124,7 @@ def _settle_charged(
     和 LINE Pay 不同，這時錢已經扣了，所以這筆如果不能算數
     （訂單取消了、已經過期、顧客改用別的方式付了），一定要把錢退回去。
     """
-    # 同一個結果會收到兩次（瀏覽器和綠界的伺服器各一次）：已經處理過就什麼都不做
+    # 同一個結果可能處理兩次（顧客的瀏覽器和 app/worker.py）：處理過就什麼都不做
     if payment.status in (PaymentStatus.PAID, PaymentStatus.REFUNDED) or (
         payment.refunded_at is not None
     ):
@@ -162,7 +144,6 @@ def _settle_charged(
             payment.trade_no, payment.provider_ref, payment.amount
         )
     except PaymentProviderError as exc:
-        # 綠界的伺服器沒收到「1|OK」會再通知一次，到時候再試著退款
         logger.error("Late payment %s was not refunded: %s", payment.id, exc)
         session.commit()
         raise BadGatewayError("The payment could not be refunded") from exc
@@ -237,24 +218,7 @@ def _replace_pending(
         return _replace_stripe(
             session, providers.stripe, payment, reuse=payment.method == method
         )
-    if payment.status == PaymentStatus.PENDING and payment.method in ECPAY_METHODS:
-        # 顧客可能已經在綠界付好了，只是我們沒收到結果（例如付完就關掉瀏覽器）。
-        # 先問清楚，免得讓他付第二次。沒付的話一律換一筆新的：
-        # 綠界的交易編號只能用一次，再打開同一筆會出錯
-        if providers.ecpay is not None:
-            try:
-                result = providers.ecpay.find_payment(payment.trade_no)
-            except PaymentProviderError as exc:
-                logger.warning("Could not ask ECPay about %s: %s", payment.id, exc)
-                session.rollback()
-                raise BadGatewayError(
-                    "The payment provider is not available right now"
-                ) from exc
-            if result is not None:
-                _settle_ecpay(session, providers.ecpay, payment, result)
-        if payment.status == PaymentStatus.PENDING:
-            payment.status = PaymentStatus.FAILED
-    elif not _expire_if_overdue(payment) and payment.status == PaymentStatus.PENDING:
+    if not _expire_if_overdue(payment) and payment.status == PaymentStatus.PENDING:
         if payment.method == method:
             session.commit()  # 沒有改東西，只是放開鎖
             return False
@@ -313,7 +277,7 @@ def create_payment(
         amount=order.total,  # 金額來自後端計算，不是前端傳的
         status=PaymentStatus.PENDING,
         method=method,
-        trade_no=secrets.token_hex(10),  # 20 個字元（綠界的上限）的隨機編號，猜不到
+        trade_no=secrets.token_hex(10),  # 20 個字元的隨機編號，猜不到
         expires_at=_now() + timedelta(minutes=settings.expire_minutes),
     )
     try:
@@ -336,7 +300,7 @@ def handle_callback(
     session: Session, provider: MockProvider, body: bytes, signature: str
 ) -> Payment:
     """處理假金流商的付款結果通知。這是判斷「有沒有付款成功」的唯一依據。
-    （LINE Pay 見 confirm_linepay，綠界見 handle_ecpay_result）"""
+    （LINE Pay 見 confirm_linepay，Stripe 見 pay_stripe）"""
 
     # 1. 驗證簽章：確定這則通知真的是金流商發的，內容也沒被改過
     if not provider.verify_callback(body, signature):
@@ -403,46 +367,6 @@ def confirm_linepay(
     if order is None or order.status != OrderStatus.CONFIRMING:
         return _finish(session, payment, success=False)
     return _finish(session, payment, provider.confirm(transaction_id, payment.amount))
-
-
-def handle_ecpay_result(
-    session: Session, provider: EcpayProvider, body: bytes
-) -> Payment:
-    """綠界送來付款結果（從顧客的瀏覽器，或綠界的伺服器）。檢查碼對了才相信。"""
-    result = provider.read_result(body)
-    if result is None:
-        raise BadRequestError("Invalid CheckMacValue")
-    payment = repo.get_by_trade_no(session, result.trade_no, for_update=True)
-    if payment is None or payment.method not in ECPAY_METHODS:
-        raise NotFoundError("Payment not found")
-    if result.simulated:
-        session.commit()  # 綠界後台的「模擬付款」：沒有人付錢，什麼都不改
-        return payment
-    return _settle_ecpay(session, provider, payment, result)
-
-
-def ask_ecpay(session: Session, provider: EcpayProvider, trade_no: str) -> None:
-    """主動問綠界一筆沒聽到結果的付款。付了就照平常的方式處理（算付款成功，或退款）。
-
-    給 app/orders/unpaid.py 用：取消沒付款的訂單之前先問，免得取消了其實付過錢的訂單。
-    問不到會丟 PaymentProviderError。
-    """
-    result = provider.find_payment(trade_no)  # 先問再鎖，等綠界時不擋住別人
-    if result is None:
-        return
-    payment = repo.get_by_trade_no(session, trade_no, for_update=True)
-    if payment is not None:
-        _settle_ecpay(session, provider, payment, result)
-
-
-def open_ecpay_checkout(session: Session, trade_no: str) -> tuple[Payment, bool]:
-    """顧客打開綠界的中繼頁：回傳（付款, 還能不能付）。"""
-    payment = repo.get_by_trade_no(session, trade_no, for_update=True)
-    if payment is None or payment.method not in ECPAY_METHODS:
-        raise NotFoundError("Payment not found")
-    _expire_if_overdue(payment)
-    session.commit()
-    return payment, payment.status == PaymentStatus.PENDING
 
 
 def _stripe_payment(

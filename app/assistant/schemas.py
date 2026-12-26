@@ -12,8 +12,8 @@ Language = Annotated[
     str, StringConstraints(pattern=r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$", max_length=8)
 ]
 Guesses = Annotated[list[Annotated[str, Field(max_length=500)]], Field(max_length=10)]
-# Cash at the counter, online, or online in one particular way
-How = Literal["counter", "online"] | PaymentMethod
+# Online, or online in one particular way
+How = Literal["online"] | PaymentMethod
 
 
 # ---------- What the browser sends ----------

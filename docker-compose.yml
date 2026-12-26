@@ -118,16 +118,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
       PAYMENT_EXPIRE_MINUTES: ${PAYMENT_EXPIRE_MINUTES:-15}
-      # mock (the backend's own checkout page), linepay (LINE Pay sandbox), ecpay (ECPay test
-      # environment: credit card, Apple Pay), stripe (Stripe test
-      # environment: the same two without leaving the site), or several: linepay,stripe.
-      # Each needs its keys below
+      # mock (the backend's own checkout page), linepay (LINE Pay sandbox), stripe (Stripe
+      # test environment: credit card, Apple Pay), or both: linepay,stripe. Each needs its
+      # keys below
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      PAYMENT_MOCK_IN_PROD: ${PAYMENT_MOCK_IN_PROD:-false}
       PAYMENT_LINEPAY_CHANNEL_ID: ${PAYMENT_LINEPAY_CHANNEL_ID:-}
       PAYMENT_LINEPAY_CHANNEL_SECRET: ${PAYMENT_LINEPAY_CHANNEL_SECRET:-}
-      PAYMENT_ECPAY_MERCHANT_ID: ${PAYMENT_ECPAY_MERCHANT_ID:-}
-      PAYMENT_ECPAY_HASH_KEY: ${PAYMENT_ECPAY_HASH_KEY:-}
-      PAYMENT_ECPAY_HASH_IV: ${PAYMENT_ECPAY_HASH_IV:-}
       # The AI tab: on when there is a key (.env.example)
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-auto}
       ASSISTANT_API_KEY: ${ASSISTANT_API_KEY:-}
@@ -202,6 +199,9 @@ services:
       # Only this computer by default. For a demo with other computers on the same
       # network, set APP_BIND=0.0.0.0 (in .env or on the command line).
       - "${APP_BIND:-127.0.0.1}:8000:80"
+      # For Tailscale Funnel, which runs on this computer. Never open it to the network:
+      # it believes whatever visitor's address it is told (nginx.conf)
+      - "127.0.0.1:8001:81"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:

@@ -68,8 +68,9 @@ groups you leave out get their default, the first choice.
 - checkout: the order card of a stall; the app then asks whether to send that order. For when \
 nothing is left to ask, and when they want to order, send, pay for or see what is in the cart. \
 pickup: null keeps the current choice, "asap", or a booked time in Taiwan time like \
-"2026-12-25T12:15". pay: once they have said how: "counter" (cash when they pick it up), \
-"online", or the one way to pay online that they name, from "Ways to pay online".
+"2026-12-25T12:15". pay: once they have said how: "online", or the one way that they name, \
+from "Ways to pay". Every order is paid online when it is sent. Cash, or paying at pickup, is \
+not possible: if they want that, say so and name the ways there are.
 - pay: they want to pay for an order from the list below that is "not paid yet"; "how" as above.
 - show_orders: existing orders from the list below, when they ask about them.
 - cancel: the order from the list below that they want to cancel. Only while it is not paid yet \
@@ -297,12 +298,10 @@ def _cart(cart: Sequence[CartLine], items: dict[int, MenuItem]) -> str:
 
 
 def to_be_paid(order: OrderRead) -> bool:
-    """Placed, but the stall does not have it: they neither paid nor said that they will
-    pay at the counter."""
-    return (
-        order.status is OrderStatus.CONFIRMING
-        and not order.pay_at_pickup
-        and order.payment_status not in ("paid", "refunded")
+    """Placed, but not paid, so the stall does not have it."""
+    return order.status is OrderStatus.CONFIRMING and order.payment_status not in (
+        "paid",
+        "refunded",
     )
 
 
@@ -313,8 +312,7 @@ def _progress(order: OrderRead) -> str:
     status = order.status.value
     if order.status is OrderStatus.CONFIRMING:  # the stall has not accepted it yet
         status = "waiting for the stall"
-    paid = "pay at pickup" if order.pay_at_pickup else order.payment_status
-    return f"{status}, {paid}"
+    return f"{status}, {order.payment_status}"
 
 
 def _orders(orders: Sequence[OrderRead]) -> str:
@@ -451,7 +449,7 @@ and does worse with an accent. Many in Taiwan say ㄓㄔㄕ as ㄗㄘㄙ (十 �
 付 戶), ㄋ as ㄌ (牛 流, 奶 來), ㄖ as ㄌ (肉 漏, 熱 樂), and mix ㄢ ㄤ, ㄣ ㄥ and ㄩ ㄧ (冰 賓, 魚 移); \
 their English mixes r and l, th and s, v and b, and drops endings. Typical: 爸爸點一份 is \
 幫我點一份 (爸爸 or 那我 right before what they want done is 幫我; 我爸爸想吃 really is their \
-father), 有請一份 is 牛丼一份, 聚餐時付款 is 取餐時付款. {guesses}
+father), 有請一份 is 牛丼一份. {guesses}
 - Where the sentence does not make sense as written, work out from the sound, the other guesses, \
 the menu and the conversation what they really said, and start the object with "heard", before \
 "lang": their corrected sentence, nothing added or left out. A sentence that makes sense stays as \
@@ -471,11 +469,9 @@ def _language(code: str) -> str:
     return names.get(code, code)
 
 
-_ONLINE = {
+_WAYS = {
     PaymentMethod.MOCK: "online (a test page, whatever they call it)",
     PaymentMethod.LINE_PAY: "line_pay (LINE Pay)",
-    PaymentMethod.CREDIT_CARD: "credit_card",
-    PaymentMethod.APPLE_PAY: "apple_pay (Apple Pay, only on Apple devices)",
     PaymentMethod.STRIPE: "stripe (credit card)",
     PaymentMethod.STRIPE_AP: "stripe_apple (Apple Pay, only on Apple devices)",
 }
@@ -524,8 +520,8 @@ def build(
 {_groups(groups, user_id)}
 Their usual name in groups: {nickname or "(not known)"}
 
-# Ways to pay online
-{", ".join(_ONLINE[m] for m in methods)}
+# Ways to pay
+{", ".join(_WAYS[m] for m in methods)}
 
 # Now
 {local:%A %Y-%m-%dT%H:%M} Taiwan time. Language so far: {_language(lang)}

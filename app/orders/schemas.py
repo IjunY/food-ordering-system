@@ -64,7 +64,7 @@ class OrderRead(BaseModel):
     ]
     # How that payment was made (None: no online payment started)
     payment_method: PaymentMethod | None
-    pay_at_pickup: bool  # the customer will pay at the counter
+    pay_at_pickup: bool  # paid at the counter: older orders only, no longer offered
     pickup_time: datetime | None  # booked pickup time; None = as soon as possible
     # When the order became preparing / ready / picked up; None = not there yet, or
     # not recorded (older orders)

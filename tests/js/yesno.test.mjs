@@ -67,13 +67,13 @@ test('問要不要送出的時候，直接說怎麼付', () => {
   pays(['刷卡', '用信用卡', '用信用卡付款', '好，線上刷卡', 'by card', 'pay with my credit card'], 'credit_card');
   pays(['LINE Pay', '用 LINE Pay 付款', '我要用line pay', 'with LINE Pay please'], 'line_pay');
   pays(['Apple Pay', '用 apple pay', '蘋果支付', '用蘋果付款'], 'apple_pay');
-  pays(['付現', '現金', '取餐時付款', '取餐再付', '取餐付現', '到店付款', '櫃台付', '取餐式付款', '聚餐時付款', 'cash', "I'll pay cash", 'pay at pickup', 'pay at the counter'], 'counter');
+  pays(['付現', '現金', '取餐時付款', '取餐再付', '取餐付現', '到店付款', '櫃台付', '取餐式付款', '聚餐時付款', 'cash', "I'll pay cash", 'pay at pickup', 'pay at the counter'], null); // 沒有這種付法：讓 AI 去說明
   pays(['不要線上付款', '可以刷卡嗎', '改成線上付款', '不能付現嗎', '線上付款跟付現哪個好', '刷卡還是 LINE Pay 好', '不要刷卡', '現在幾點', '我要紅茶', '好', 'not online', "I can't pay online but cash"], null);
   // 只說「付款」：打字的是現在就要付；用說的可能是前面沒收到
   pays(['付款', '我要付款', '好，付款', 'pay'], 'online');
   pays(['付款', '付錢'], null, [], { spoken: true });
-  assert.equal(payWay('付款', ['取餐時付款'], { spoken: true }), 'counter');
-  assert.equal(payWay('線上付款', ['現場付款'], { spoken: true }), null); // 兩種都有可能
+  assert.equal(payWay('付款', ['取餐時付款'], { spoken: true }), null);
+  assert.equal(payWay('線上付款', ['現場付款'], { spoken: true }), 'online');
 });
 
 test('好幾家一起回答', () => {

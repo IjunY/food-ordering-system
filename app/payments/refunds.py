@@ -23,7 +23,7 @@ def refund_order(
 ) -> Payment | None:
     """訂單要被取消了：如果它已經付款，就向金流商全額退款，並把付款改成 REFUNDED。
 
-    回傳被退款的那筆付款；這張訂單沒有已付款的付款（還沒付、到店付款）就回傳 None。
+    回傳被退款的那筆付款；這張訂單沒有已付款的付款（還沒付）就回傳 None。
 
     呼叫的人要先鎖住訂單那一列（orders 的 get_order(for_update=True)），並在之後
     自己 commit：訂單改成「已取消」和付款改成「已退款」一起存檔。
@@ -33,7 +33,7 @@ def refund_order(
     if payment is None:
         return None
     # 還在等付款（PENDING）的不用處理：訂單取消後，金流商說成功也只會變成 FAILED
-    # （見 service._finish；綠界已經收了錢的話，service._settle_ecpay 會退回去）
+    # （見 service._finish；Stripe 已經扣款的話，service._settle_charged 會退回去）
 
     try:
         provider = providers.for_method(payment.method)  # 當初收錢的那一家

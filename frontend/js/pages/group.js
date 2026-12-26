@@ -24,7 +24,7 @@ const KNOWN = [
 ];
 export function groupError(err) {
   const msg = String(err?.message || err);
-  const hit = KNOWN.find(([re]) => re.test(msg));
+  const hit = KNOWN.find(([re]) => re.test(err?.detail ?? msg));
   return hit ? t(hit[1]) : msg;
 }
 async function run(fn) {

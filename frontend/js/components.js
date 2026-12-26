@@ -115,32 +115,29 @@ export function paymentText(o) {
 }
 
 // ======================= 店家端 =======================
-// 看板的四欄（像 Notion 的看板）：
-//   unpaid   未付款・到店付款（顧客選了到店付款，還沒接單）
+// 看板的三欄（像 Notion 的看板）。還沒付款的單不會出現：
 //   paid     已付款・待接單
 //   accepted 已接單・製作中
 //   ready    可取餐
-export const BOARD_COLUMNS = ['unpaid', 'paid', 'accepted', 'ready'];
+export const BOARD_COLUMNS = ['paid', 'accepted', 'ready'];
 export function boardColumn(status) {
-  if (status === 'pending_payment') return 'unpaid';
   if (status === 'paid') return 'paid';
   if (status === 'accepted' || status === 'preparing') return 'accepted';
   if (status === 'ready') return 'ready';
   return null;
 }
 // 卡片可以拖到哪一欄，拖過去等於改成哪個狀態（取餐、拒單只能按按鈕）
-export const BOARD_MOVES = { unpaid: { accepted: 'preparing' }, paid: { accepted: 'preparing' }, accepted: { ready: 'ready' } };
+export const BOARD_MOVES = { paid: { accepted: 'preparing' }, accepted: { ready: 'ready' } };
 
 // 廚房票：一張訂單，和顧客手上的取餐券同一套（紫＝新單、黃標＝製作中、綠＝可取餐）
 export function KitchenTicket(o, isNew = false) {
   const col = boardColumn(o.status);
   const acts = {
-    unpaid: [['primary', 'admin.accept', 'preparing'], ['danger', 'admin.reject', 'cancelled']],
     paid: [['primary', 'admin.accept', 'preparing'], ['danger', 'admin.reject', 'cancelled']],
     accepted: [['primary', 'admin.mark_ready', 'ready']],
     ready: [['primary', 'admin.picked_up', 'picked_up'], ['secondary', 'admin.call_again', 'recall']],
   }[col];
-  const tone = { unpaid: 's-confirming', paid: 's-confirming', accepted: 's-preparing', ready: 's-ready' }[col];
+  const tone = { paid: 's-confirming', accepted: 's-preparing', ready: 's-ready' }[col];
   const draggable = BOARD_MOVES[col] ? ` draggable="true" data-drag-id="${esc(o.id)}" data-col="${col}" data-no="${esc(o.pickup_number)}"` : '';
   const booked = o.pickup_type === 'scheduled' && o.pickup_time;
   const sched = booked

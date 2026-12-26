@@ -4,7 +4,6 @@
 
 from dataclasses import dataclass
 
-from app.payments.ecpay import EcpayProvider
 from app.payments.provider import (
     LinePayProvider,
     MockProvider,
@@ -20,7 +19,6 @@ class PaymentProviders:
     mock: MockProvider
     # .env 沒有填它的金鑰就是 None
     linepay: LinePayProvider | None
-    ecpay: EcpayProvider | None
     stripe: StripeProvider | None = None
 
     def for_method(self, method: PaymentMethod) -> PaymentProvider:
@@ -33,8 +31,8 @@ class PaymentProviders:
             provider = self.linepay
         elif method in STRIPE_METHODS:
             provider = self.stripe
-        else:
-            provider = self.ecpay
+        else:  # 以前走綠界的
+            raise PaymentProviderError(f"{method} is no longer supported")
         if provider is None:
             raise PaymentProviderError(f"{method} has no keys in .env")
         return provider
