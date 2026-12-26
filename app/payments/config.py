@@ -11,13 +11,14 @@ from pydantic import Field, SecretStr, model_validator
 # BaseSettings 會自動從環境變數和 .env 檔讀值
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.payments.states import ECPAY_METHODS, PaymentMethod
+from app.payments.states import ECPAY_METHODS, STRIPE_METHODS, PaymentMethod
 
 # 每家金流商提供哪些付款方式（付款頁照這個順序顯示）
 METHODS_BY_PROVIDER: dict[str, tuple[PaymentMethod, ...]] = {
     "mock": (PaymentMethod.MOCK,),
     "linepay": (PaymentMethod.LINE_PAY,),
     "ecpay": ECPAY_METHODS,
+    "stripe": STRIPE_METHODS,
 }
 
 
@@ -37,7 +38,7 @@ class PaymentSettings(BaseSettings):
     expire_minutes: int = Field(default=15, gt=0)
 
     # 用哪個金流商：mock（自己網站上的假付款頁）、linepay（LINE Pay）、
-    # ecpay（綠界：信用卡和 Apple Pay）。真的金流商可以同時開，用逗號隔開：linepay,ecpay
+    # ecpay（綠界：信用卡和 Apple Pay）、stripe（信用卡和 Apple Pay，不跳轉）。真的金流商可以同時開，用逗號隔開：linepay,ecpay
     provider: str = "mock"
 
     # LINE Pay 的商店資料（provider=linepay 時一定要有）。
@@ -53,6 +54,10 @@ class PaymentSettings(BaseSettings):
     ecpay_hash_iv: SecretStr = SecretStr("")
     # 預設是測試環境（不會真的扣款）；正式上線才改成 https://payment.ecpay.com.tw
     ecpay_api_url: str = "https://payment-stage.ecpay.com.tw"
+
+    # Stripe 的測試金鑰（provider 有 stripe 時一定要有）。publishable 會給瀏覽器，secret 絕對不行
+    stripe_publishable_key: str = ""
+    stripe_secret_key: SecretStr = SecretStr("")
 
     @property
     def providers(self) -> list[str]:
@@ -85,6 +90,28 @@ class PaymentSettings(BaseSettings):
             raise ValueError(
                 "PAYMENT_PROVIDER=ecpay needs PAYMENT_ECPAY_MERCHANT_ID, "
                 "PAYMENT_ECPAY_HASH_KEY and PAYMENT_ECPAY_HASH_IV in .env"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def stripe_needs_test_keys(self) -> Self:
+        public, secret = (
+            self.stripe_publishable_key,
+            self.stripe_secret_key.get_secret_value(),
+        )
+        if "stripe" in self.providers and not (public and secret):
+            raise ValueError(
+                "PAYMENT_PROVIDER=stripe needs PAYMENT_STRIPE_PUBLISHABLE_KEY and "
+                "PAYMENT_STRIPE_SECRET_KEY in .env"
+            )
+        # 這個專案只做示範：放了正式金鑰就不啟動，免得真的扣到別人的錢。
+        # 也擋住兩把填反（secret 會被送到瀏覽器）。訊息裡不能出現金鑰
+        if (public and not public.startswith("pk_test_")) or (
+            secret and not secret.startswith("sk_test_")
+        ):
+            raise ValueError(
+                "Only Stripe test keys are allowed: PAYMENT_STRIPE_PUBLISHABLE_KEY "
+                "starts with pk_test_ and PAYMENT_STRIPE_SECRET_KEY with sk_test_"
             )
         return self
 

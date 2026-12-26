@@ -75,6 +75,9 @@ export const api = {
   // 付款：真後端導到後端設定的金流商（LINE Pay sandbox 或模擬付款頁）；練習時是假的，一律成功
   listPaymentMethods: () => pick('listPaymentMethods')(),
   pay: (order_id, method) => pick('pay')(order_id, method),
+  // 站內付款（Stripe）：只有真後端有
+  cardPayment: (no) => real.cardPayment(no),
+  payCard: (no, token) => real.payCard(no, token),
 
   // 店家後台
   admin: {

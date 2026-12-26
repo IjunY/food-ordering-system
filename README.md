@@ -312,7 +312,23 @@ The pay button goes through the backend's payments module (`app/payments`).
   5. Money that arrives too late (the order was cancelled, or was paid another way) is
      refunded automatically.
 
-LINE Pay and ECPay can be on together: `PAYMENT_PROVIDER=linepay,ecpay`. Each payment
+- `stripe`: Stripe's **test environment**: credit card and Apple Pay on our own page, without
+  leaving the site (`app/payments/stripe.py`, `frontend/js/pages/card.js`). No real money.
+  1. In `.env`: `PAYMENT_PROVIDER=stripe`, plus `PAYMENT_STRIPE_PUBLISHABLE_KEY` and
+     `PAYMENT_STRIPE_SECRET_KEY` from the Stripe dashboard's test mode, then restart the
+     app. It refuses to start with live keys.
+  2. Pay with card `4242 4242 4242 4242`, any future date, any 3-digit code.
+     `4000 0025 0000 3155` asks for 3-D Secure, `4000 0000 0000 9995` is declined.
+  3. The card number goes from Stripe's iframe straight to Stripe. The app gets a one-time
+     token, reserves the money, checks that the order is still waiting, and only then
+     charges, so a cancelled or expired order is never charged.
+  4. "Apple Pay" is a separate choice with only its own button (no card number). It is
+     listed in Safari and in browsers on iPhone and iPad, when the site has a public https address that
+     is registered in the dashboard (Payment method domains) and the device has
+     a card in Wallet. It cannot be tested on localhost.
+  5. Stripe takes at least US$0.50, so orders under about NT$17 cannot be paid this way.
+
+Several can be on together: `PAYMENT_PROVIDER=linepay,ecpay`. Each payment
 remembers how it was made (`payments.method`), so refunds go to the right provider. Keep
 a provider's keys in `.env` after turning it off, or its old orders cannot be refunded.
 
