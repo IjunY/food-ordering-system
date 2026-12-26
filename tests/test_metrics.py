@@ -90,3 +90,12 @@ def test_cache_reads_are_counted(client: TestClient) -> None:
 def test_visitors_cannot_open_the_numbers() -> None:
     nginx = (Path(__file__).parent.parent / "nginx.conf").read_text()
     assert "location = /metrics {\n        return 404;" in nginx
+
+
+def test_the_menu_is_compressed_but_the_assistants_answers_are_not() -> None:
+    nginx = (Path(__file__).parent.parent / "nginx.conf").read_text()
+    assert "    gzip on;\n" in nginx
+    [types] = [line for line in nginx.splitlines() if "gzip_types" in line]
+    assert "application/json" in types
+    # They are shown while they are being written
+    assert "x-ndjson" not in types

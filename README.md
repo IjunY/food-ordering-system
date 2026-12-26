@@ -54,6 +54,8 @@ browser -> proxy (nginx, port 8000) -> app copy 1 to 6 -> db, db2, db3 (Postgres
 - The shared volume works because all copies run on one machine. Copies on several
   machines would need shared photo storage (e.g. S3) instead.
 - `docker compose logs app` shows every copy, with its number in front of each line.
+- nginx sends text compressed (gzip): the full menu is about 35 KB on the way instead of
+  654 KB. The assistant's answers are not, so that they keep arriving word by word.
 - `nginx.conf` is the load balancer's configuration. After changing it:
   `docker compose restart proxy`.
 
