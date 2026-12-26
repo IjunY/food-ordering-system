@@ -12,7 +12,7 @@ import { SCENES, now, settle, step } from './scenes.js';
 import { stallLook } from './looks.js';
 
 const TICK = 110; // 毫秒
-const still = matchMedia('(prefers-reduced-motion: reduce)'); // 使用者關掉動畫
+export const still = matchMedia('(prefers-reduced-motion: reduce)'); // 使用者關掉動畫
 
 const SHADOW = '#5E9A3C'; // 還沒長成的樣子：草地上的影子
 const ART = {

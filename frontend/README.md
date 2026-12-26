@@ -36,7 +36,7 @@ python -m http.server 5174 -d frontend
 | 餐廳列表、餐廳頁、菜單、品項頁、加點選項 | 真的 | `/api/vendors`、`/api/menu-items`；區域（`area`）決定首頁分頁 |
 | 下單、訂單、訂單進度 | 真的 | `/api/orders`；加點選項與備註會存進訂單，金額含加點 |
 | 團購 | 真的 | `/api/groups`（`js/pages/group.js`） |
-| 夥伴（熊貓） | 真的 | `/api/pet`（`js/pages/pet.js`、`js/pet.js`）：領養、餵食、改名字、花園。飼料來自已取餐的訂單，規則在後端 `app/pet/service.py` |
+| 夥伴（熊貓） | 真的 | `/api/pet`（`js/pages/pet.js`、`js/pet.js`）：領養、餵食（拖過去、甩過去或點一下）、改名字、花園。摸牠的反應只在畫面上，不存。飼料來自已取餐的訂單，規則在後端 `app/pet/service.py` |
 | AI 點餐 | 真的 | `#chat`（`js/pages/chat.js`），`/api/assistant/*`：打字或用說的點餐、付款、取消、查進度、團購。後端沒填 `ASSISTANT_API_KEY` 時分頁上只有一句話，教學裡也是；見下面「AI 點餐」 |
 | 預約取餐 | 真的 | 購物車裡每家店選「盡快」或「預約」；預約從下拉選單選時段（每 15 分鐘一個、最早現在起 30 分鐘後、最晚 24 小時內，而且要在店家的「可預約時段」裡；規則在 `js/pickup.js`，後端 `app/orders/pickup.py` 再檢查一次），送 `pickup_time`。店家在「店家設定 → 接單設定」可以關掉預約（`allow_scheduled_pickup`），也可以設幾段每天固定的可預約時段（`pickup_hours`，例如 11:00–13:30、17:00–19:30，頭尾都能選）；沒設時段就是全天都能預約。訂單頁和訂單列表會寫預約的時間；店家看板的卡片標出取餐時間和建議開始做的時間（取餐時間減最久的備餐時間），並照這個時間排序 |
 | 付款 | 真的 | 導到後端設定的金流商（`/api/payments`：LINE Pay 的測試環境，或模擬付款頁；Stripe 不跳轉，在 `#card-交易編號` 付），付完導回 `#paid-訂單`，再直接到訂單頁。Apple Pay 只在 Safari 和 iPhone、iPad 上、網站有 https 時列出來。沒有到店付款 |
@@ -131,6 +131,7 @@ frontend/
   js/parts.js      學生端的零件（頁框、按鈕、欄位、選項、場景…）
   js/pixel/        用程式畫的圖：熊貓 panda.js、校園 places.js、每頁的場景 scenes.js、攤位的樣子 looks.js、小圖示 grids.js
   js/pet.js        熊貓的資料、成長階段、飼料的算法
+  js/petplay.js    跟熊貓玩的手勢：拖飼料、甩飼料、撫摸；toss.js 其中要算的部分（甩得夠不夠快、摸到哪裡）
   js/components.js 店家端的元件，和兩邊共用的格式（金額、時間、付款）
   js/icons.js      線條圖示（店家端）
   js/api.js        資料入口：開機判斷真後端／假資料，再分給 real/ 或 mock/
@@ -144,7 +145,7 @@ frontend/
 
 ## 像素字型
 
-整套 Cubic 11 有 2.8 MB，所以切成兩個檔：`cubic-11-core.woff2`（30 KB，介面和菜單裡用到的字，每頁都會載入）和 `cubic-11-more.woff2`（其他常用字，頁面上有用到才下載）。兩個檔都沒有的字會用 Noto Sans TC 顯示。
+整套 Cubic 11 有 2.8 MB，所以切成兩個檔：`cubic-11-core.woff2`（43 KB，介面和菜單裡用到的字，每頁都會載入）和 `cubic-11-more.woff2`（其他常用字，頁面上有用到才下載）。兩個檔都沒有的字會用 Noto Sans TC 顯示。
 
 改了很多介面文字之後可以重切一次，新字才會在第一個檔裡（不切也能用，只是多下載第二個檔）：
 

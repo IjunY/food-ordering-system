@@ -5,7 +5,7 @@ import { sprite } from './pen.js';
 import { FOOT, SIZE, bento } from './panda.js';
 import { SW, bamboo, bank, cloud, drawStall, friend, hills, lamp, paving, place, pond, shade, sky, tree, word } from './places.js';
 import { stallLook } from './looks.js';
-import { EAT, fx, isGrown, look } from '../pet.js';
+import { CATCH, EAT, fx, isGrown, look } from '../pet.js';
 
 let tick = 0;
 export const now = () => tick;
@@ -29,6 +29,8 @@ export function step() {
   if (fx.hi) fx.hi--;
   if (fx.eat) fx.eat--;
   else if (fx.grow) fx.grow--;
+  if (fx.act && !--fx.act.left) fx.act = null;
+  if (fx.hearts.length) fx.hearts = fx.hearts.filter((h) => ++h.t < HEART);
   for (const w of walks.values()) {
     const gap = w.to - w.x;
     w.moving = gap !== 0;
@@ -38,12 +40,35 @@ export function step() {
 // 使用者關掉動畫時：直接到最後的樣子
 export function settle() {
   fx.eat = fx.grow = fx.no = fx.hi = 0;
+  fx.act = null;
+  fx.hearts = [];
   for (const w of walks.values()) Object.assign(w, { x: w.to, dir: w.home, moving: false });
 }
 
 // 坐著呼吸，偶爾動一下耳朵
 const idle = (t) => (t % 46 < 2 || (t % 46 > 3 && t % 46 < 6) ? 'ear' : t % 14 < 7 ? 'sit' : 'breath');
 const flip = (t, name) => name + (t >> 2) % 2;
+
+// ---------- 夥伴頁：跟熊貓玩 ----------
+// 牠站在哪一格、一共佔多大（四個階段的 [寬, 高]，含帽子）：餵食和摸牠都要對準（js/petplay.js）
+export const GROUND = 63;
+export const BODY = [[36, 34], [34, 34], [42, 41], [48, 48]];
+const middle = (W) => Math.round(W / 2 + 14);
+// 飼料送到嘴邊時，中心在哪一格
+export function mouth(W) {
+  const z = SIZE[(fx.grow ? fx.from : look()).stage] || { hy: 41, ry: 8 };
+  return { x: middle(W) + 1, y: GROUND - FOOT + Math.round(z.hy + z.ry * 0.05 + 1.5) + 6 };
+}
+const HEART = 9; // 愛心飄多久（格）
+// 被摸的反應：ticks＝多久，at(第幾格) → 姿勢和離開原地幾格
+const ACTS = {
+  pat: { ticks: 14, at: (n) => ({ pose: flip(n, 'pat') }) },
+  laugh: { ticks: 16, at: (n) => ({ pose: `laugh${(n >> 1) % 2}`, dx: n % 2 }) },
+  hop: { ticks: 14, at: (n) => { const dy = [0, -3, -5, -6, -5, -3, 0][n % 7]; return { pose: dy ? 'wave' : 'breath', dy }; } },
+  sulk: { ticks: 32, at: (n) => ({ pose: flip(n >> 1, 'nap') }) },
+  stir: { ticks: 10, at: (n) => ({ pose: 'sit', dx: n % 4 < 2 ? 1 : -1 }) }, // 新生兒在籃子裡動一動
+};
+export const react = (name) => { fx.act = { name, left: ACTS[name].ticks }; };
 
 export const SCENES = {
   // 首頁：成功湖邊
@@ -93,7 +118,8 @@ export const SCENES = {
     sky(p, W, 44); cloud(p, W - 38, 17); hills(p, W, 30); pond(p, W, 44, 10, tick);
     p.ctx.drawImage(bamboo(), W - 21, -6); p.ctx.drawImage(bamboo(), -18, 16);
     bank(p, W, 53, H);
-    const x = Math.round(W / 2 + 14), y = 63, mine = look();
+    const x = middle(W), y = GROUND, mine = look();
+    const hearts = () => { for (const h of fx.hearts) p.grid('love', h.x - 3 + (h.t >> 1) % 2, h.y - 3 - h.t * 2); };
     p.e(x, y, 20, 2, '#7DB94C');
     if (!fx.eat && fx.grow > 0) { // 長大：新舊兩個樣子輪流閃白
       const old = fx.grow % 4 > 1 && fx.grow > 4;
@@ -103,14 +129,16 @@ export const SCENES = {
     }
     const me = fx.grow ? fx.from : mine, t = EAT - fx.eat; // 吞下去之前還是原本的大小
     if (!fx.eat) {
-      const pose = fx.say === 'full' ? flip(tick, 'flag') : isGrown() && tick % 60 < 22 ? 'wave' : fx.hi ? flip(tick, 'hi') : idle(tick);
-      place(p, { ...me, pose }, x + (fx.no ? (fx.no % 4 < 2 ? 1 : -1) : 0), y); return;
+      const { act, hold } = fx, { pose, dx = 0, dy = 0 } = act ? ACTS[act.name].at(ACTS[act.name].ticks - act.left)
+        : { pose: fx.no ? 'sit' : hold ? (hold.near ? 'catch' : tick % 6 < 3 ? 'ear' : 'sit') : fx.say === 'full' ? flip(tick, 'flag') : isGrown() && tick % 60 < 22 ? 'wave' : fx.hi ? flip(tick, 'hi') : idle(tick) };
+      place(p, { ...me, pose, look: hold && !hold.near ? hold.side : 1 }, x + dx + (fx.no ? (fx.no % 4 < 2 ? 1 : -1) : 0), y + dy);
+      hearts(); return;
     }
-    const z = SIZE[me.stage] || { hy: 41, ry: 8 }, hold = y - FOOT + Math.round(z.hy + z.ry * 0.05 + 1.5);
-    if (t < 6) { place(p, { ...me, pose: 'catch' }, x, y); p.grid(fx.food, x - 5, Math.round(-12 + (hold + 12) * t / 5)); }
-    else if (t < 15) place(p, { ...me, pose: t % 2 ? 'chew0' : 'chew1', food: fx.food, bite: Math.floor((t - 6) / 3) }, x, y);
+    if (t < CATCH) place(p, { ...me, pose: 'catch' }, x, y); // 飼料正飛過來
+    else if (t < 15) place(p, { ...me, pose: t % 2 ? 'chew0' : 'chew1', food: fx.food, bite: Math.floor((t - CATCH) / 3) }, x, y);
     else place(p, { ...me, pose: flip(tick, 'hi') }, x, y);
     if (t > 11) p.grid('heart', x + 17, 30 - (t - 11) * 2);
+    hearts();
   } },
   // AI 點餐：站在菜單看板旁邊
   chat: { scale: 3, h: 74, draw(p, W, H) {

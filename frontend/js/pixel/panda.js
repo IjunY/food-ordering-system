@@ -41,7 +41,8 @@ const HATS = {
 // 用布包起來的便當，上面打結：11×9
 export const bento = (p, x, y) => { p.r(x + 2, y, 3, 2, '#A32A25'); p.r(x + 6, y, 3, 2, '#A32A25'); p.r(x + 4, y + 1, 3, 2, '#F07A66'); p.r(x, y + 3, 11, 6, '#D9402F'); p.r(x, y + 3, 11, 1, '#F07A66'); p.dots([[x + 2, y + 5], [x + 5, y + 5], [x + 8, y + 5], [x + 3, y + 7], [x + 7, y + 7]], '#FFF3D6'); };
 
-// pose（姿勢）：sit、breath、ear、hi0、hi1、flag0、flag1、nap、nap1、stand、walk0、walk1、wave、catch、chew0、chew1
+// pose（姿勢）：sit、breath、ear、hi0、hi1、flag0、flag1、nap、nap1、stand、walk0、walk1、wave、catch、chew0、chew1、
+//   pat0、pat1（被摸頭）、laugh0、laugh1（被搔癢）
 // food＋bite：手上拿的東西、已經咬掉多少；ghost：只畫剪影，填這個顏色
 export const panda = ({ stage, pose = 'sit', form = null, bag = false, food = null, bite = 0, ghost = null, look = 1 }) => sprite(`h${stage}${pose}${form}${bag}${food}${bite}${ghost}${look}`, PW, PH, (p) => {
   const c = 30;
@@ -49,9 +50,10 @@ export const panda = ({ stage, pose = 'sit', form = null, bag = false, food = nu
   else {
     const z = SIZE[stage], K = COAT.k;
     const up = pose === 'stand' || pose === 'wave' || pose.startsWith('walk'), nap = pose.startsWith('nap'), eating = pose === 'catch' || pose.startsWith('chew');
-    const glad = pose === 'wave' || pose.startsWith('hi') || pose === 'chew1';
+    const petted = pose.startsWith('pat'), laugh = pose.startsWith('laugh'), hi = pose.startsWith('hi');
+    const glad = pose === 'wave' || hi || petted || pose === 'chew1';
     const lift = up ? [0, 3, 4, 5][stage] - (pose === 'walk1' ? 1 : 0) : 0;
-    let hx = c, hy = z.hy - lift + (pose === 'breath' ? 1 : 0), tilt = { wave: -11, walk0: -4, walk1: 4, hi0: -5, hi1: -5, flag0: 6, flag1: 6 }[pose] || 0;
+    let hx = c, hy = z.hy - lift + (pose === 'breath' ? 1 : 0), tilt = { wave: -11, walk0: -4, walk1: 4, hi0: -5, hi1: -5, flag0: 6, flag1: 6, pat0: -4, pat1: 5, laugh0: -7, laugh1: 7 }[pose] || 0;
     const by = FOOT - z.by - lift * 0.9 + 0.5, neck = by - z.by + 3.5; // 肚子中間、肩膀的高度
     const pad = (x, y, r = 1) => p.e(x, y, r + 0.35, r + 0.35, COAT.w);
     const fuzz = (x, y, w, s = 1) => { for (let i = 0; i < w; i += 2) p.r(x + i, y - (i % 4 ? 0 : 1) * s, 1, 1, K); }; // 毛色交界的鋸齒邊
@@ -85,7 +87,7 @@ export const panda = ({ stage, pose = 'sit', form = null, bag = false, food = nu
       const sx = z.bx * 0.78, far = z.bx + z.arm * 0.7;
       if (pose === 'wave') { arm(c - sx, neck + 1, c - far - z.arm * 1.1, neck + 2.5, 1); }
       else if (up) { const w = pose === 'walk0' ? 2 : pose === 'walk1' ? -2 : 0; arm(c - sx, neck + 0.5, c - far + w, by + z.by * 0.2, 0); arm(c + sx, neck + 0.5, c + far + w, by + z.by * 0.2, 0); }
-      else if (!eating) { arm(c - sx, neck + 0.5, c - z.bx * 0.5, by + z.by * 0.28, 0); if (!glad && !pose.startsWith('flag')) arm(c + sx, neck + 0.5, c + z.bx * 0.5, by + z.by * 0.28, 0); }
+      else if (!eating) { arm(c - sx, neck + 0.5, c - z.bx * 0.5, by + z.by * 0.28, 0); if (!hi && !pose.startsWith('flag')) arm(c + sx, neck + 0.5, c + z.bx * 0.5, by + z.by * 0.28, 0); }
       else if (pose === 'catch') for (const s of [-1, 1]) arm(c + s * sx, neck + 1, c + s * (far + 1.5), neck - 5, 1);
     }
 
@@ -101,14 +103,15 @@ export const panda = ({ stage, pose = 'sit', form = null, bag = false, food = nu
     p.ring(mx, my, z.mz[0], z.mz[1], tilt, COAT.w, K);
     { const [x, y] = H(f, fy + 1.2 - z.mz[1] * 0.35); p.r(x - (stage > 1 ? 1.5 : 1), y - 0.5, stage > 1 ? 3 : 2, stage > 2 ? 2 : 1, K); }
     if (glad) { const [x, y] = H(f, fy + 1.2 + under); p.dots([[x - 3, y - 0.5], [x - 2, y + 0.5, 4, 1], [x + 2, y - 0.5]], K); }
-    if (pose === 'catch') { const [x, y] = H(f, fy + 1.2 + under - 0.6); p.r(x - 2, y, 4, 2, '#8E2A2F'); p.r(x - 1, y + 1, 2, 1, '#F07A66'); }
+    if (petted || laugh) for (const s of [-1, 1]) { const [x, y] = H(f + s * (z.px + z.pr[0] * 0.5), fy + z.pr[1]); p.r(x - 1, y - 0.5, 3, stage > 1 ? 2 : 1, '#F3A7A4'); } // 臉紅
+    if (pose === 'catch' || laugh) { const [x, y] = H(f, fy + 1.2 + under - 0.6); p.r(x - 2, y, 4, 2, '#8E2A2F'); p.r(x - 1, y + 1, 2, 1, '#F07A66'); }
     if (form) { const [x, y] = H(0, -z.ry); spin(p, PW, PH, x, y, tilt, (q) => HATS[form](q, Math.round(x), Math.round(y) + 2)); }
 
     // 在頭前面的東西
     const sx = z.bx * 0.78;
     if (nap) for (const s of [-1, 1]) { const x = hx + s * z.rx * 0.62; p.e(x, FOOT - 2, z.arm + 1, 3, K); pad(x, FOOT - 1.8, 0.8); }
     if (pose === 'wave') arm(c + sx, neck + 1, c + z.rx + z.arm * 0.6, hy + z.ry * 0.2, 1);
-    if (pose.startsWith('hi')) arm(c + sx + 1, neck + 1, c + z.rx + z.arm * (pose === 'hi0' ? 0.5 : 1.3), hy + z.ry * 0.25, 1);
+    if (hi) arm(c + sx + 1, neck + 1, c + z.rx + z.arm * (pose === 'hi0' ? 0.5 : 1.3), hy + z.ry * 0.25, 1);
     if (pose.startsWith('flag')) { const x = Math.round(c + z.rx + z.arm * 0.4), y = Math.round(hy + 3), w = pose === 'flag0' ? 0 : 1; p.r(x, y - 20, 1, 21, '#9A5A2E'); p.r(x + 1, y - 20 + w, 5, 8, '#FFFFFF'); p.r(x + 6, y - 19 - w, 4, 8, '#FFFFFF'); p.r(x + 6, y - 19 - w, 1, 8, COAT.s); arm(c + sx + 1, neck + 1, x, y, 0); }
     if (eating && pose !== 'catch') {
       const fx = Math.round(mx), y = Math.round(my + z.mz[1] * 0.2);
