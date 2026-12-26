@@ -37,7 +37,7 @@ python -m http.server 5174 -d frontend
 | 下單、訂單、訂單進度 | 真的 | `/api/orders`；加點選項與備註會存進訂單，金額含加點 |
 | 團購 | 真的 | `/api/groups`（`js/pages/group.js`） |
 | 夥伴（熊貓） | 真的 | `/api/pet`（`js/pages/pet.js`、`js/pet.js`）：領養、餵食、改名字、花園。飼料來自已取餐的訂單，規則在後端 `app/pet/service.py` |
-| AI 點餐 | 真的 | `#chat`（`js/pages/chat.js`），`/api/assistant/*`：打字或用說的點餐、付款、取消、查進度、團購。`ASSISTANT_PROVIDER` 預設 `off`，這時分頁上只有一句話，教學裡也是；見下面「AI 點餐」 |
+| AI 點餐 | 真的 | `#chat`（`js/pages/chat.js`），`/api/assistant/*`：打字或用說的點餐、付款、取消、查進度、團購。後端沒填 `ASSISTANT_API_KEY` 時分頁上只有一句話，教學裡也是；見下面「AI 點餐」 |
 | 預約取餐 | 真的 | 購物車裡每家店選「盡快」或「預約」；預約從下拉選單選時段（每 15 分鐘一個、最早現在起 30 分鐘後、最晚 24 小時內，而且要在店家的「可預約時段」裡；規則在 `js/pickup.js`，後端 `app/orders/pickup.py` 再檢查一次），送 `pickup_time`。店家在「店家設定 → 接單設定」可以關掉預約（`allow_scheduled_pickup`），也可以設幾段每天固定的可預約時段（`pickup_hours`，例如 11:00–13:30、17:00–19:30，頭尾都能選）；沒設時段就是全天都能預約。訂單頁和訂單列表會寫預約的時間；店家看板的卡片標出取餐時間和建議開始做的時間（取餐時間減最久的備餐時間），並照這個時間排序 |
 | 付款 | 真的 | 線上付款導到後端設定的金流商（`/api/payments`：LINE Pay、綠界（信用卡、Apple Pay）的測試環境，或模擬付款頁；Apple Pay 只在 Safari 和 iPhone、iPad 上列出來），付完導回 `#paid-訂單`，再直接到訂單頁；到店付款是 `POST /api/orders/{id}/pay-at-pickup` |
 | 店家接單看板、接單開關 | 真的 | 四欄：未付款・到店付款／已付款・待接單／已接單・製作中／可取餐；卡片可以拖到下一欄。沒付款也沒選到店付款的單不會出現 |

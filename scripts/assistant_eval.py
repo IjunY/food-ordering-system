@@ -1061,31 +1061,32 @@ def load() -> Facts:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="claude-sonnet-5-6")
+    parser.add_argument("--model", default="", help="empty: the usual one")
     parser.add_argument(
         "--provider",
-        choices=["claude_cli", "claude_api"],
+        choices=["claude_cli", "auto"],
         default="claude_cli",
-        help="claude_api uses ASSISTANT_API_KEY and costs money",
+        help="auto: asks Gemini or Claude with ASSISTANT_API_KEY, which can cost money",
     )
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--part", default="1/1", help="2/3: the second third of them")
     parser.add_argument("--only", default="", help="words in the names, with commas")
     args = parser.parse_args()
-    if args.provider == "claude_api":  # shows the tokens of each answer
+    if args.provider == "auto":  # shows the tokens of each answer
         logging.basicConfig(level=logging.WARNING)
         logging.getLogger("app.assistant.llm").setLevel(logging.INFO)
     part, parts = map(int, args.part.split("/"))
     cases = [c for c in CASES[part - 1 :: parts] if has(c.name, *args.only.split(","))]
     model = get_model(AssistantSettings(provider=args.provider, model=args.model))
-    assert model is not None
+    if model is None:
+        parser.error("ASSISTANT_API_KEY is empty")
     facts = load()
     with ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(lambda c: run(c, facts, model), cases))
     for case, r in zip(cases, results, strict=True):
         print(f"{'ok  ' if r.ok else 'FAIL'} {r.total:4.1f}s {case.name}: {r.text}")
     print(
-        f"{args.model}: {sum(r.ok for r in results)}/{len(cases)}, "
+        f"{type(model).__name__} {args.model}: {sum(r.ok for r in results)}/{len(cases)}, "
         f"median {statistics.median(r.first for r in results):.1f}s to the first words, "
         f"{statistics.median(r.total for r in results):.1f}s in all (including start-up), "
         f"{statistics.median(r.length for r in results):.0f} characters "

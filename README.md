@@ -278,23 +278,30 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
 
 ## The ordering assistant
 
-The "AI" tab (`app/assistant`) is off until `ASSISTANT_PROVIDER` in `.env` says where the
-answers come from:
+The "AI" tab (`app/assistant`) needs a key. Paste one in `ASSISTANT_API_KEY` in `.env` and
+start the app again (`docker compose up -d --build`). It works in Docker and on a server.
+The key can be from either of these; the app finds out which:
 
-- `claude_api`: the Claude API. Works in Docker and on a server. Put a key from
-  https://platform.claude.com in `ASSISTANT_API_KEY`, then start the app again
-  (`docker compose up -d`). Never commit the key. Every message costs its owner money, so
-  set a spending limit there too. One account can send 60 messages an hour
-  (`ASSISTANT_HOURLY_LIMIT`; counted in Redis, so there is no limit without it).
-- `claude_cli`: the `claude` command signed in on your own computer. Only without Docker,
-  for trying it yourself.
+- **Gemini**: from https://aistudio.google.com. Free without billing, but then Google may
+  use what people write to improve its products and people may read it, and only so many
+  questions a minute are allowed. So use a free key only for a demo with made-up accounts.
+  Google's terms also do not allow apps that people under 18 are likely to use.
+- **Claude**: from https://platform.claude.com. Every message costs the key's owner money.
 
-With an empty or missing key the tab says that it is not connected yet. When a key is
-wrong or has no credit, the assistant says it cannot answer, and
-`docker compose logs app | grep -i assistant` says why.
+Never commit the key, and set a spending limit where it comes from. One account can send
+60 messages an hour (`ASSISTANT_HOURLY_LIMIT`; counted in Redis, so there is no limit
+without it).
 
-`uv run python -m scripts.assistant_eval --provider claude_api` asks the real model about
-100 questions, checks the answers and shows the tokens used (this costs money too).
+Without a key the tab says that it is not connected yet, and `ASSISTANT_PROVIDER=off` turns
+it off even with one. When a key is wrong or used up, the assistant says it cannot answer,
+and `docker compose logs app | grep -i assistant` says why. Without a key and without
+Docker, `ASSISTANT_PROVIDER=claude_cli` uses the `claude` command signed in on your own
+computer, for trying it yourself.
+
+`uv run python -m scripts.assistant_eval --provider auto` asks the real model about 100
+questions, checks the answers and shows the tokens used (with the key, so it can cost money).
+The instructions in `app/assistant/prompt.py` were written with Claude; run this before
+relying on another model.
 
 ## Payments
 
