@@ -475,7 +475,8 @@ body:has(#chat-under) #toast { bottom: calc(150px + env(safe-area-inset-bottom))
 .flying { position: fixed; top: 0; left: 0; z-index: 12; pointer-events: none; }
 .dragging, .dragging * { cursor: grabbing !important; }
 /* 疊在熊貓身上：左右摸是摸牠，上下滑還是捲動頁面 */
-.pat { position: absolute; left: calc(50% + 56px); translate: -50% 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* 點熊貓時手機會在整個按鈕上蓋一層半透明的灰色：不要 */
+.pat { position: absolute; left: calc(50% + 56px); translate: -50% 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .pat:focus-visible { outline-offset: -3px; }
 .food span { font-size: clamp(13px, 3.9vw, 15px); white-space: nowrap; }
 .food:hover:not(:disabled, [aria-disabled]) { background: var(--sun-hi); }
