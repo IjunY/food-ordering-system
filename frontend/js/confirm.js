@@ -12,7 +12,7 @@ import { takesOrders } from './parts.js';
 import { knownStall, chosenOf, defaultChoices } from './stalls.js';
 import { canPayOnline, methodOf, offered, payOrder, unpaid, wayOf } from './pay.js';
 import { pickupSlots, slotAllowed } from './pickup.js';
-import { talking } from './talk.js';
+import { talking, readsAll } from './talk.js';
 import { answerIn } from './yesno.js';
 import { api } from './api.js';
 import { chat, say, save, seen, inChat, errorText, orderOf, keepOrder, freshOrder } from './chat.js';
@@ -37,7 +37,11 @@ const KINDS = {
     about: sendsWith, pays: true,
     open: ({ rid }) => !!cart.store(rid) && !!knownStall(rid) && takesOrders(knownStall(rid).r),
     short: (q) => (q.named ? t('ask.of', { name: knownStall(q.rid).r.name }) : '') + t(leavesPage(q) ? 'ask.open' : 'ask.send', { way: wayText(q) }),
-    full: (q) => (talking() ? readOrder(q) : KINDS.order.short(q)),
+    full: (q) => {
+      if (readsAll()) return readOrder(q);
+      if (talking()) q.stamp = stampOf(q.rid); // 看著卡片用說的：內容在卡片上，問一句就好。之後改過的要再問一次
+      return KINDS.order.short(q);
+    },
     no: 'no.order', yes: sendOrder,
   },
   pay: {
@@ -162,7 +166,7 @@ function dishText(item, line) {
 let readOut = {};
 export const forgetReadOut = () => { readOut = {}; };
 const stampOf = (rid) => JSON.stringify([cart.store(rid)?.items, checkoutOf(rid).pickup_time]);
-export const changedSince = (q) => q.kind === 'order' && q.stamp !== stampOf(q.rid); // 唸完之後又改過
+export const changedSince = (q) => q.kind === 'order' && q.stamp !== stampOf(q.rid); // 唸完（或問完）之後又改過
 function readOrder(q) {
   const { items } = cart.store(q.rid);
   const s = knownStall(q.rid);

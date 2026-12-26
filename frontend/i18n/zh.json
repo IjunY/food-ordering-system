@@ -869,6 +869,7 @@
   "voice.hint_cut": "不用等，直接說",
   "voice.hint_wake": "點一下繼續說",
   "voice.stop": "結束",
+  "voice.read_all": "全部唸出來",
   "voice.denied": "沒有麥克風權限，請在瀏覽器設定開啟",
   "voice.no_mic": "找不到麥克風",
   "voice.offline": "語音辨識連不上，先用打字的",

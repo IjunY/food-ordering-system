@@ -105,6 +105,10 @@ export function answerIn(said, about, { pay = false, spoken = false } = {}) {
 // 語音模式自己處理的幾句話，不用問助理
 const STOP = /^(結束|關掉|關閉|停止|離開)(語音|對話|聆聽)?(模式)?(了|吧)?$|^(掰掰|拜拜|再見)$|^(stop|end)(voice|listening)?(mode)?$|^(goodbye|bye|byebye)$/;
 const AGAIN = /^(再說一次|再講一次|再唸一次|你說什麼|什麼|蛤|沒聽到|我沒聽到|沒聽清楚|重複一次)(謝謝)?$|^(sayitagain|sayagain|repeat|repeatthat|what|pardon)(please)?$/;
+const READ = /^(請|幫我)?(全部|都)?[唸念](出來|給我聽|完)(吧)?$|^read(it|everything|all|itall)?(out|aloud|outloud|tome)$/;
+const HUSH = /^(不用|不要|別)(再|全部|都)?[唸念](出來|給我聽|完)?(了)?$|^(dont|stop)read(ing)?(it|everything|all|itall)?(out|aloud|outloud|tome)?$/;
 const words = (s) => clean(s).replace(/[?？]/g, '');
 export const wantsToStop = (text) => STOP.test(words(text));
 export const wantsAgain = (text) => AGAIN.test(words(text));
+// 要不要把內容都唸出來：true／false，不是在說這個就是 null
+export const wantsReading = (text) => (READ.test(words(text)) ? true : HUSH.test(words(text)) ? false : null);

@@ -40,9 +40,11 @@ class ChatRequest(BaseModel):
     lang: Language = "zh"
     # The question the app has asked and is waiting for: a yes sends, pays, cancels...
     asked: str | None = Field(default=None, max_length=500)
-    # The last message was spoken, and the answer will be read out: they may not be
-    # able to look at the screen or touch it
+    # The last message was spoken
     voice: bool = False
+    # Then everything is read out too: they may not be able to look at the screen or
+    # touch it. False: they look at it, and hear only a short sentence
+    read_out: bool = True
     # What else speech recognition thought it could be, most likely first
     guesses: Guesses = []
     # What a second recognizer, set to another language, made of the same sound

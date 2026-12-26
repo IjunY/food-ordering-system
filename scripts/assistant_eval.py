@@ -56,6 +56,7 @@ class Case:
     lang: str = "zh"
     guesses: list[str] | None = None  # spoken, with these other guesses
     also: list[str] = field(default_factory=list)  # what the other recognizer wrote
+    read_out: bool = True  # spoken: everything is read out, not only a short sentence
     asked: str | None = None  # what the app is waiting for an answer to
     unpaid: bool = False  # their latest order was never paid
     groups: list[GroupRead] = field(default_factory=list)
@@ -690,6 +691,35 @@ CASES = [
         guesses=["幫狗點一份烤雞腿便當"],
         also=["Bumble again you couldn't talk", "Bumble again you couldn't call you"],
     ),
+    # ---------- Spoken while looking at the screen: one short sentence, the rest on it ----------
+    Case(
+        "short: what to eat",
+        "一百元以下吃得飽的有什麼",
+        lambda s: s.nothing and len(s.shown) >= 2 and len(s.say) <= 40,
+        guesses=[],
+        read_out=False,
+    ),
+    Case(
+        "short: straight to the cart",
+        "我要一個烤雞腿便當少飯",
+        lambda s: s.cart[LEG][0] == 1 and len(s.say) <= 25,
+        guesses=[],
+        read_out=False,
+    ),
+    Case(
+        "short: which stalls",
+        "有哪些店賣麵",
+        lambda s: bool(s.r.vendor_ids or s.shown) and len(s.say) <= 40,
+        guesses=[],
+        read_out=False,
+    ),
+    Case(
+        "short: heard 爸爸",
+        "爸爸點一份烤雞腿便當",
+        lambda s: s.r.heard == "幫我點一份烤雞腿便當" and s.cart[LEG][0] == 1,
+        guesses=["幫我點一份烤雞腿便當", "那我點一份烤雞腿便當"],
+        read_out=False,
+    ),
     # ---------- Group orders ----------
     Case(
         "open or join, bare",
@@ -963,6 +993,7 @@ def run(case: Case, facts: Facts, model: LanguageModel) -> Result:
         voice=case.guesses is not None,
         guesses=case.guesses or [],
         also=case.also,
+        read_out=case.read_out,
     )
     groups = [g.model_copy(deep=True) for g in case.groups]
     for line in (x for g in groups for m in g.members for x in m.lines):

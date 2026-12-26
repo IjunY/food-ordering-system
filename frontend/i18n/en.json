@@ -869,6 +869,7 @@
   "voice.hint_cut": "No need to wait, just talk",
   "voice.hint_wake": "Tap to go on",
   "voice.stop": "Stop",
+  "voice.read_all": "Read everything aloud",
   "voice.denied": "No microphone access. Please allow it in your browser settings.",
   "voice.no_mic": "No microphone found",
   "voice.offline": "Speech recognition is not reachable. Please type instead.",

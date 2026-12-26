@@ -330,6 +330,17 @@ def test_spoken_messages(model: FakeModel, ask: Any) -> None:
     assert ask("嗨", voice=True)[-1]["reply"]["heard"] is None
 
 
+def test_spoken_answers_are_short_unless_read_out(model: FakeModel, ask: Any) -> None:
+    model.answers = [{"say": "好"}] * 3
+    ask("有什麼好吃的", voice=True)
+    ask("有什麼好吃的", voice=True, read_out=False)
+    ask("有什麼好吃的", read_out=False)
+    everything, short, typed = model.prompts
+    assert "they only hear" in everything and "across the table" not in everything
+    assert "across the table" in short and "they only hear" not in short
+    assert "was spoken" in short and "was spoken" not in typed
+
+
 def test_two_recognizers(model: FakeModel, ask: Any) -> None:
     english = "can I have a black tea"
     model.answers = [{"heard": english, "lang": "en", "say": "Sure"}, {"say": "好"}]
