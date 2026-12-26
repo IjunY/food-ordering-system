@@ -4,9 +4,9 @@ Order from the food stalls at NTHU ahead of time, and walk over when the food is
 Final project for I2PI at National Tsing Hua University, by Group 23: Ray, Ijun and Frank.
 
 <p>
-  <img src="docs/readme/home.png" width="250" alt="Home page: a panda, a search box, and the stalls with how many orders are ahead and the wait in minutes">
-  <img src="docs/readme/assistant.png" width="250" alt="The assistant filled in a chicken leg bento and asks before it sends the order">
-  <img src="docs/readme/panda.png" width="250" alt="A grown panda with a rice ball on its head, and the food bag that feeds it">
+  <img src="docs/readme/home.png" width="32%" alt="Home page: a panda, a search box, and the stalls with how many orders are ahead and the wait in minutes">
+  <img src="docs/readme/assistant.png" width="32%" alt="The assistant filled in a chicken leg bento and asks before it sends the order">
+  <img src="docs/readme/panda.png" width="32%" alt="A grown panda with a rice ball on its head, and the food bag that feeds it">
 </p>
 
 Contents: [Why](#why) · [What it does](#what-it-does) · [How it works](#how-it-works) ·
