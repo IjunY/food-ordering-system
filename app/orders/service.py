@@ -262,13 +262,19 @@ def _change_status(
     new_status: OrderStatus,
     providers: PaymentProviders,
 ) -> Order:
-    """Moves the order on (the caller has locked its row). A cancelled order that was
-    paid online is refunded first; if the refund fails, nothing changes (502).
+    """Moves the order on (the caller has locked its row). The kitchen only starts on an
+    order that is paid, or that the customer pays at the counter. A cancelled order that
+    was paid online is refunded first; if the refund fails, nothing changes (502).
     """
     if new_status not in ALLOWED_TRANSITIONS[order.status]:
         raise ConflictError(
             f"Cannot change an order from '{order.status.value}' to '{new_status.value}'"
         )
+    if new_status is OrderStatus.PREPARING and not (
+        order.pay_at_pickup or payments_repo.has_paid_payment(session, order.id)
+    ):
+        # The board does not show these; this is for anything else that calls the API
+        raise ConflictError("This order has not been paid yet")
     if new_status is OrderStatus.CANCELLED:
         refunded = refunds.refund_order(session, providers, order.id)
         if refunded is not None:  # the money is on its way: do not lose the record

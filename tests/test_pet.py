@@ -111,8 +111,10 @@ def menu(client: TestClient, staff: H, vendor_id: int) -> dict[str, int]:
 
 
 def finish(
-    client: TestClient, staff: H, order_id: int, last: str = "picked up"
+    client: TestClient, student: H, staff: H, order_id: int, last: str = "picked up"
 ) -> None:
+    paying = client.post(f"/api/orders/{order_id}/pay-at-pickup", headers=student)
+    assert paying.status_code == 200, paying.text
     for status in ("preparing", "ready", "picked up"):
         response = client.patch(
             f"/api/orders/{order_id}/status", json={"status": status}, headers=staff
@@ -135,7 +137,7 @@ def eat(
         headers=student,
     )
     assert response.status_code == 201, response.text
-    finish(client, staff, response.json()["id"], last)
+    finish(client, student, staff, response.json()["id"], last)
     order_id: int = response.json()["id"]
     return order_id
 
@@ -238,7 +240,7 @@ def test_in_a_group_order_everyone_gets_their_own_food(
         assert response.status_code == 200, response.text
     placed = client.post(f"/api/groups/{code}/checkout", json={}, headers=student)
     assert placed.status_code in (200, 201), placed.text
-    finish(client, staff, home_order(client, student))
+    finish(client, student, staff, home_order(client, student))
 
     # the host placed and paid for all of it, but only ate the noodles
     assert home(client, student)["bag"] == {"rice": 0, "noodle": 3, "tea": 0}

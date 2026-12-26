@@ -367,6 +367,7 @@ a.say:hover::before, a.say:hover::after { background: var(--room); }
 .who .mine { grid-column: 2 / -1; }
 .who .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 3px 2px 0; }
 .who .line + .line { margin-top: 6px; border-top: 1px solid var(--rule); }
+.who .line .link { flex: none; }
 .who .end { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .who .end > .num { font-weight: 700; font-size: 16px; }
 .who .opt > span { display: flex; min-height: 44px; padding: 2px 10px; margin: 3px; }

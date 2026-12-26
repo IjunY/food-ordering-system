@@ -32,7 +32,7 @@ function tellChange(o) {
 actions.back = (d) => navigate(d.to || 'home');
 actions.go = (d) => navigate(d.to);
 actions['set-lang'] = (d) => { setLang(d.lang); rerender(); };
-actions.logout = () => { session.clear(); cart.clear(); remove('chat'); remove('pay_back'); U.noteOrders([]); navigate('login'); };
+actions.logout = () => { session.clear(); cart.clear(); remove('chat'); remove('pay_back'); forgetDrafts(); U.noteOrders([]); navigate('login'); };
 // 後台表單的眼睛圖示（學生端的「顯示」按鈕在 parts.js）
 actions['toggle-password'] = (d, el) => {
   const input = document.getElementById(d.for);
@@ -545,6 +545,7 @@ const cartSaid = (name, qty) => {
 
 // ======================= 一個品項：選口味、加入購物車 =======================
 const itemDraft = {}; // `${rid}/${iid}` → { sel: { groupId: [choiceId] }, qty, note }
+const forgetDrafts = () => Object.keys(itemDraft).forEach((key) => delete itemDraft[key]);
 const NOTE_MAX = 60;
 
 async function loadItem(rid, iid) {
@@ -552,11 +553,14 @@ async function loadItem(rid, iid) {
   const item = menu.categories.flatMap((c) => c.items).find((i) => i.id === iid);
   return { r, item };
 }
+// 店家可能剛改過規格，所以每次都照現在的菜單對一次：不在的拿掉，必選卻沒選到的補第一個
 function draftFor(key, item) {
-  return (itemDraft[key] ??= {
-    sel: Object.fromEntries(item.option_groups.map((g) => [g.id, g.required ? [g.choices[0].id] : []])),
-    qty: 1, note: '',
-  });
+  const d = (itemDraft[key] ??= { sel: {}, qty: 1, note: '' });
+  d.sel = Object.fromEntries(item.option_groups.map((g) => {
+    const kept = (d.sel[g.id] ?? []).filter((id) => g.choices.some((c) => c.id === id)).slice(0, g.max_select);
+    return [g.id, kept.length || !g.required ? kept : [g.choices[0].id]];
+  }));
+  return d;
 }
 function unitPrice(item, d) {
   return item.price + item.option_groups.flatMap((g) => g.choices.filter((c) => d.sel[g.id].includes(c.id))).reduce((s, c) => s + c.price_delta, 0);
@@ -613,10 +617,21 @@ actions['item-qty'] = async (d) => {
 inputs['item-note'] = (el) => {
   itemDraft[el.dataset.key].note = el.value;
 };
-actions['add-to-cart'] = async (d) => {
+// 加的時候按鈕先停用：連按兩下（就算途中重畫了頁面）不能加兩次
+let adding = false;
+actions['add-to-cart'] = async (d, el) => {
+  if (adding) return;
+  adding = true;
+  el.disabled = true;
+  el.setAttribute('aria-busy', 'true');
+  try { await addDraft(d); } finally { adding = false; if (el.isConnected) { el.disabled = false; el.removeAttribute('aria-busy'); } }
+};
+async function addDraft(d) {
   const { r, item } = await loadItem(d.rid, d.iid);
+  if (!item) { rerender(); return; } // 剛剛下架了
   const key = `${d.rid}/${d.iid}`;
-  const draft = itemDraft[key];
+  if (!itemDraft[key]) return; // 已經加好了，正在換頁
+  const draft = draftFor(key, item);
   // 購物車可以放好幾家：加到這家那一組，別家的不動
   const chosen = item.option_groups.flatMap((g) => g.choices.filter((ch) => draft.sel[g.id].includes(ch.id)).map((ch) => ({ id: `${g.id}:${ch.id}`, label: ch.label })));
   const line = {
@@ -642,7 +657,7 @@ actions['add-to-cart'] = async (d) => {
   delete itemDraft[key];
   toast(t('cart.added'));
   navigate(`r-${r.id}`);
-};
+}
 
 // ======================= 購物車：依店家分組，每家各自結帳 =======================
 // 購物車可以同時放好幾家；一張訂單仍然只限一家，所以每家有自己的取餐時間和「結帳這家」，

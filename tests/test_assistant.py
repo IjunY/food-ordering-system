@@ -498,6 +498,7 @@ def test_cancelling_is_only_proposed(
     url = f"/api/orders/{mine}"
     assert client.get(url, headers=me).json()["status"] == "confirming"
     # Once the stall has started it is too late
+    client.post(f"{url}/pay-at-pickup", headers=me).raise_for_status()
     staff = auth_headers("staff0001", role=UserRole.STAFF, vendor_id=dish["vendor"])
     patch = {"status": "preparing"}
     client.patch(f"{url}/status", json=patch, headers=staff).raise_for_status()
