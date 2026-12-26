@@ -362,7 +362,7 @@ a provider's keys in `.env` after turning it off, or its old orders cannot be re
 "Pay at pickup" marks the order (`POST /api/orders/{id}/pay-at-pickup`) instead.
 The vendor's board has four columns: unpaid (pay at counter), paid (not
 accepted yet), accepted (preparing) and ready. Orders that are neither paid
-nor marked pay-at-pickup stay off the board.
+nor marked pay-at-pickup stay off the board, and accepting one is refused (409).
 
 An order can book a pickup time: send `pickup_time` (with a timezone) in
 `POST /api/orders`; leave it out for "as soon as possible". It must be on a

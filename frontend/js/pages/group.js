@@ -76,7 +76,8 @@ export function groupSays(g) {
   const mine = g.members.find((m) => m.is_me);
   const others = g.members.filter((m) => !m.is_host && m.subtotal);
   const owed = others.filter((m) => !m.paid_back).reduce((sum, m) => sum + m.subtotal, 0);
-  const debt = g.is_host ? (owed ? t('group.owed', { amount: money(owed) }) : others.length ? t('group.all_paid') : '')
+  const debt = g.order_status === 'cancelled' ? '' // 訂單取消了（付過的會退款）：沒有誰欠誰
+    : g.is_host ? (owed ? t('group.owed', { amount: money(owed) }) : others.length ? t('group.all_paid') : '')
     : !mine.subtotal ? t('group.you_free')
     : t(mine.paid_back ? 'group.you_paid_back' : 'group.you_owe', { name: g.host_name, amount: money(mine.subtotal) });
   return [debt || t('group.submitted'), g.order_status && t('group.order_now', { status: t('group.order_st.' + g.order_status) })].filter(Boolean).join(t('fmt.sentence_sep'));
@@ -86,11 +87,14 @@ export function groupSays(g) {
 export function memberRow(g, m, i, plain = false) {
   const editable = g.status === 'open' && m.is_me && !plain;
   const tags = [m.is_host && t('group.host'), m.is_me && t('group.you')].filter(Boolean);
-  const owes = g.status === 'submitted' && !m.is_host && m.lines.length > 0;
+  const owes = g.status === 'submitted' && g.order_status !== 'cancelled' && !m.is_host && m.lines.length > 0;
   const line = (l, k) => {
-    const what = `${esc(l.name)}${l.qty > 1 && !editable ? ` × ${esc(l.qty)}` : ''}${l.options_label ? esc(t('fmt.paren', { x: l.options_label })) : ''}`;
+    const what = `${esc(l.name)}${l.qty > 1 && !(editable && l.available) ? ` × ${esc(l.qty)}` : ''}${l.options_label ? esc(t('fmt.paren', { x: l.options_label })) : ''}`;
     const notes = `${l.note ? `<span>${esc(t('cart.note_prefix') + l.note)}</span>` : ''}${l.available ? '' : `<span class="err">${esc(t('group.line_unavailable'))}</span>`}`;
-    return editable ? `<li class="line"><div><span>${what}</span>${notes}</div>${U.stepper({ qty: l.qty, name: l.name, action: 'group-qty', data: { code: g.code, i: k } })}</li>` : `<span>${what}</span>${notes}`;
+    // 不能點了的只能整行拿掉：減一份還是送不出去
+    const edit = () => (l.available ? U.stepper({ qty: l.qty, name: l.name, action: 'group-qty', data: { code: g.code, i: k } })
+      : `<button type="button" class="link" data-action="group-remove" data-code="${esc(g.code)}">${esc(t('group.remove'))}<span class="visually-hidden"> ${esc(l.name)}</span></button>`);
+    return editable ? `<li class="line"><div><span>${what}</span>${notes}</div>${edit()}</li>` : `<span>${what}</span>${notes}`;
   };
   const list = m.lines.map(line).join('');
   return `<li>${plain ? '' : U.art('friend', { pick: i % 5 })}<div><b>${esc(m.name)}${tags.map((x) => `<small>${esc(x)}</small>`).join('')}</b>
@@ -143,6 +147,9 @@ actions['group-copy'] = async (d) => {
   }
 };
 
+// 後端一次收自己的整份，裡面有一行不能點（售完、下架、規格改了）就全部不收：送出前先去掉
+const orderable = (lines) => lines.filter((l) => l.available);
+
 // 自己那幾行的數量：減到 0 就拿掉
 actions['group-qty'] = async (d) => {
   const g = await run(() => api.groups.get(d.code));
@@ -152,11 +159,22 @@ actions['group-qty'] = async (d) => {
   const line = lines[Number(d.i)];
   if (!line) { rerender(); return; }
   line.qty = Math.max(0, Math.min(20, line.qty + Number(d.delta)));
-  const saved = await run(() => api.groups.setItems(d.code, lines.filter((l) => l.qty > 0)));
+  const saved = await run(() => api.groups.setItems(d.code, orderable(lines).filter((l) => l.qty > 0)));
   if (!saved) return;
   await rerender();
   U.keepFocus();
-  announce(line.qty ? t('group.line_qty', { name: line.name, n: line.qty }) : t('group.line_removed', { name: line.name }));
+  // 按的時候剛好賣完了：那一行也拿掉了
+  announce(line.qty && line.available ? t('group.line_qty', { name: line.name, n: line.qty }) : t('group.line_removed', { name: line.name }));
+};
+// 拿掉不能點的。有好幾行就一起拿掉：留著任何一行，後端都不收。連按兩次也不會動到別的
+actions['group-remove'] = async (d) => {
+  const g = await run(() => api.groups.get(d.code));
+  if (!g) return;
+  const gone = myLines(g).filter((l) => !l.available);
+  if (gone.length && !(await run(() => api.groups.setItems(d.code, orderable(myLines(g)))))) return;
+  await rerender();
+  U.keepFocus();
+  if (gone.length) announce(t('group.line_removed', { name: gone.map((l) => l.name).join(t('fmt.list_sep')) }));
 };
 
 actions['group-add'] = (d) => {
@@ -214,7 +232,7 @@ export async function changeInGroup(gm, line) {
   if (!g) return null;
   if (g.status !== 'open') { groupMode.clear(); toast(t(g.status === 'cancelled' ? 'group.cancelled' : 'group.err.submitted')); return null; }
   if (!g.joined) { groupMode.clear(); toast(t('group.err.join_first')); return null; }
-  const lines = myLines(g).map((l) => ({ ...l }));
+  const lines = orderable(myLines(g)).map((l) => ({ ...l }));
   const ids = (l) => [...l.option_ids].sort().join();
   let same = lines.find((l) => l.menu_item_id === line.menu_item_id && (l.note || '') === (line.note || '') && ids(l) === ids(line));
   if (!same) lines.push((same = { ...line, qty: 0 }));
@@ -233,7 +251,7 @@ actions['group-mode-off'] = async () => {
 export async function groupsSection() {
   let groups = [];
   try { groups = await api.groups.mine(); } catch { /* 沒有團購功能的後端：只顯示輸入框 */ }
-  const shown = groups.filter((g) => g.status === 'open' || (g.status === 'submitted' && g.order_status && g.order_status !== 'picked_up' && g.order_status !== 'cancelled') || (g.status === 'submitted' && g.is_host && g.members.some((m) => !m.is_host && m.subtotal && !m.paid_back))).slice(0, 5);
+  const shown = groups.filter((g) => g.status === 'open' || (g.status === 'submitted' && g.order_status && g.order_status !== 'picked_up' && g.order_status !== 'cancelled') || (g.status === 'submitted' && g.order_status !== 'cancelled' && g.is_host && g.members.some((m) => !m.is_host && m.subtotal && !m.paid_back))).slice(0, 5);
   const row = (g) => `<li><a href="#group-${esc(g.code)}">${U.icon('group')}<span><b>${esc(g.restaurant_name)}</b><span class="num">${esc(g.status === 'open' ? t('group.still_open', { n: g.members.length }) : t('group.placed', { status: g.order_status ? t('group.order_st.' + g.order_status) : '' }))}</span></span>${U.icon('chev', 12)}</a></li>`;
   return `<section class="part"><h2 class="pix">${esc(t('orders.groups'))}</h2>${shown.length ? `<ul class="rows">${shown.map(row).join('')}</ul>` : ''}
     <form class="join" data-form="group-code" novalidate>${U.field({ name: 'code', label: t('group.have_code'), placeholder: t('group.code_eg'), attrs: 'maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false"', after: `<button type="submit">${esc(t('group.join_short'))}</button>` })}</form></section>`;

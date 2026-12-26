@@ -560,6 +560,7 @@
   "group.nothing_yet": "Nothing yet",
   "group.nothing_yet_me": "You have nothing yet. Tap \"Add my food\" below.",
   "group.line_unavailable": "Sold out or off the menu. Please remove it",
+  "group.remove": "Remove",
   "group.unavailable_note": "Something here is sold out or off the menu. Remove it so the host can check out.",
   "group.add_food": "Add my food",
   "group.add_to_group": "Add to group",
