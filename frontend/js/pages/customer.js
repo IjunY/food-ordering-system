@@ -4,7 +4,7 @@ import { byTaste, KINDS } from '../taste.js';
 import { api, USE_MOCK } from '../api.js';
 import { t, setLang, problem } from '../i18n.js';
 import { session, cart, cartCount, cartTotal, homeOf, groupMode, remove } from '../store.js';
-import { actions, forms, inputs, navigate, redirect, onRender, rerender, idleRefresh, poll, toast, announce, openModal, closeModal } from '../router.js';
+import { actions, forms, inputs, navigate, redirect, cameFrom, onRender, rerender, idleRefresh, poll, toast, announce, openModal, closeModal } from '../router.js';
 import { icon as lineIcon } from '../icons.js';
 import * as C from '../components.js';
 import * as U from '../parts.js';
@@ -361,7 +361,11 @@ const spy = {}; // rid → 現在看到的分類
 let aboutOpen = ''; // 哪一家的介紹是打開的
 document.addEventListener('toggle', (ev) => { if (ev.target.matches?.('.about')) aboutOpen = ev.target.open ? ev.target.dataset.rid : ''; }, true);
 
+// 攤位頁的返回：從對話點進來的回到對話，其他的回攤位列表。
+// 中間去看了餐點、購物車或團購再回來，還是照原本進來的地方
+let stallBack = 'home';
 export async function restaurantPage({ rid }) {
+  if (!/^(r-|item-|cart$|group-)/.test(cameFrom() ?? '')) stallBack = cameFrom() === 'chat' ? 'chat' : 'home';
   let gm = groupMode.at(rid);
   const [r, menu, wait, group] = await Promise.all([
     api.getRestaurant(rid), api.getMenu(rid), api.getWaitEstimate(rid), gm ? api.groups.get(gm.code).catch(() => null) : null, warmPet(),
@@ -395,7 +399,7 @@ export async function restaurantPage({ rid }) {
   ].filter(Boolean);
   const n = cartCount({ items: mine });
   const photo = [r.cover_image_url, r.image_url].find(U.hasPhoto);
-  return U.page(`${U.scene('stall', { label: t('stall.scene', { name: petName(), stall: r.name, wait: U.waitLong(r, wait) }), args: { id: r.id, name: r.name, ahead: wait.queue_count, shut: !canOrder }, inner: U.head(r.name, { back: 'home' }) })}
+  return U.page(`${U.scene('stall', { label: t('stall.scene', { name: petName(), stall: r.name, wait: U.waitLong(r, wait) }), args: { id: r.id, name: r.name, ahead: wait.queue_count, shut: !canOrder }, inner: U.head(r.name, { back: stallBack }) })}
     <div class="info"><b class="num" id="wait-slot">${esc(canOrder ? U.waitText(r, wait) : t(r.is_open ? 'stall.paused' : 'stall.closed'))}</b><span>${esc(r.location_detail || r.location)}</span></div>
     ${gm ? `<div class="mode"><p>${esc(t('group.short_for', { code: gm.code }))}</p><button type="button" class="link" data-action="group-mode-off">${esc(t('group.mode_off'))}</button></div>` : ''}
     ${buttons.length ? `<div class="two">${buttons.join('')}</div>` : ''}${filters && f.avoid.length ? `<p class="hint">${esc(t('diet.f.unmarked'))}</p>` : ''}
