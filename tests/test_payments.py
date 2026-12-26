@@ -524,3 +524,73 @@ def test_mock_checkout_is_hidden_in_production(
     )
     assert done.status_code == 404
     assert status_of(client, customer, created["payment"]["id"]) == "pending"
+
+
+def test_mock_checkout_can_be_allowed_in_production(
+    client: TestClient,
+    payment_settings: PaymentSettings,
+    customer: dict[str, str],
+    order: dict,
+) -> None:
+    # 示範用：自己開了 PAYMENT_MOCK_IN_PROD
+    client.app.state.app_settings = client.app.state.app_settings.model_copy(  # type: ignore[attr-defined]
+        update={"app_env": "prod"}
+    )
+    payment_settings.mock_in_prod = True
+    created = start(client, customer, order["id"])
+    page = f"{created['checkout_url']}/complete"
+    assert client.post(page, params={"success": "true"}).status_code == 200
+    assert status_of(client, customer, created["payment"]["id"]) == "paid"
+
+
+def test_production_does_not_start_with_the_mock(
+    payment_settings: PaymentSettings,
+) -> None:
+    payment_settings.check_for("dev")
+    with pytest.raises(ValueError, match="PAYMENT_MOCK_IN_PROD"):
+        payment_settings.check_for("prod")
+    payment_settings.mock_in_prod = True
+    payment_settings.check_for("prod")
+
+
+# ---------- 以前走綠界的付款 ----------
+
+
+@pytest.mark.parametrize("method", [PaymentMethod.CREDIT_CARD, PaymentMethod.APPLE_PAY])
+def test_old_ecpay_payments(
+    client: TestClient, customer: dict[str, str], order: dict, method: PaymentMethod
+) -> None:
+    """不能再選，但舊訂單還看得到；沒付完的可以換一種方式付，付過的不能退款，所以不能取消。"""
+    url = f"/api/orders/{order['id']}"
+
+    def old(status: PaymentStatus) -> None:
+        with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+            session.add(
+                Payment(
+                    order_id=order["id"],
+                    amount=order["total"],
+                    status=status,
+                    method=method,
+                    trade_no=f"old-{status}",
+                    expires_at=datetime.now(UTC) + timedelta(minutes=15),
+                )
+            )
+            session.commit()
+
+    refused = client.post(
+        "/api/payments",
+        json={"order_id": order["id"], "method": method},
+        headers=customer,
+    )
+    assert refused.status_code == 400
+
+    old(PaymentStatus.PENDING)
+    again = start(client, customer, order["id"])
+    assert again["payment"]["method"] == "mock"
+    failed = client.post(f"{again['checkout_url']}/complete", params={"success": False})
+    assert failed.status_code == 200
+
+    old(PaymentStatus.PAID)
+    assert client.get(url, headers=customer).json()["payment_method"] == method
+    assert client.post(f"{url}/cancel", headers=customer).status_code == 502
+    assert client.get(url, headers=customer).json()["status"] == "confirming"

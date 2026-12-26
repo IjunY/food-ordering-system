@@ -308,12 +308,12 @@ def test_worker_asks_stripe_before_cancelling(
     later = datetime.now(UTC) + timedelta(minutes=30)
 
     stripe.down = True
-    cancel_unpaid(db, now=later, stripe=provider)
+    cancel_unpaid(db, provider, now=later)
     now = order_now(client, customer, order["id"])
     assert (now["status"], now["payment_status"]) == ("confirming", "pending")
 
     stripe.down = False
-    cancel_unpaid(db, now=later, stripe=provider)
+    cancel_unpaid(db, provider, now=later)
     now = order_now(client, customer, order["id"])
     if charged:
         assert (now["status"], now["payment_status"]) == ("confirming", "paid")

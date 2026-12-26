@@ -9,8 +9,8 @@ Two kinds of simulated users:
 
 Student (everyone except the staff below), one lunch at a time:
   1. Opens the app: the home page
-  2. A stall's page, 5-20 s of choosing, the cart, POST /orders, the payment page, "pay
-     at pickup" (online payment is not simulated: never load-test LINE Pay's sandbox)
+  2. A stall's page, 5-20 s of choosing, the cart, POST /orders, the payment page, and
+     paying on the backend's own mock page (never load-test LINE Pay's or Stripe's)
   3. Waits for the food, most of the time on the order page (checks every 6 s), some of
      the time on the home page (every 10 s)
   4. Picks up, closes the app for 30-90 s, and orders again
@@ -248,19 +248,25 @@ class Student(Api):
         order_id = order["id"]
         self.show_orders()
 
-        # payPage, "pay at pickup", paidPage
+        # payPage, the mock payment page, paidPage
         self.order_page(order_id)
         self.vendor(vendor_id)
         self.menu(vendor_id)
         gevent.sleep(random.uniform(1, 3))
-        self.call(
-            "POST",
-            f"/orders/{order_id}/pay-at-pickup",
-            name="/orders/[id]/pay-at-pickup",
-        )
+        self.pay(order_id)
         self.order_page(order_id)
 
         self.wait_for(order_id, started)
+
+    def pay(self, order_id: int) -> None:
+        started = self.call("POST", "/payments", body={"order_id": order_id})
+        if started is None:
+            return
+        # The page itself is HTML, so not through call()
+        page = started["checkout_url"]
+        name = "/api/payments/mock-checkout/[no]"
+        self.client.get(page, name=name)
+        self.client.post(f"{page}/complete?success=true", name=f"{name}/complete")
 
     def place_order(self, menu: list[dict[str, Any]]) -> dict[str, Any] | None:
         lines = [
@@ -362,9 +368,7 @@ class VendorStaff(Api):
             since = self.seen.setdefault((order["id"], status), now)
             if change is not None:
                 continue
-            if status == "confirming" and (
-                order["pay_at_pickup"] or order["payment_status"] == "paid"
-            ):
+            if status == "confirming" and order["payment_status"] == "paid":
                 change = (order["id"], "preparing")
             elif status == "preparing" and now - since >= PREP_SECONDS:
                 change = (order["id"], "ready")

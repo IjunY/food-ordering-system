@@ -73,7 +73,6 @@ def _unpaid(cutoff: datetime, now: datetime) -> ColumnElement[bool]:
     )
     return and_(
         Order.status == OrderStatus.CONFIRMING,
-        Order.pay_at_pickup.is_(False),
         Order.created_at < cutoff,
         ~paid_or_trying,
     )

@@ -20,12 +20,31 @@ ACCOUNT_TRIES = 10
 # Wrong passwords from one address, all accounts together: stops trying one common
 # password on every student ID, without being in the way of a lunch rush
 ADDRESS_TRIES = 300
+# Emails (sign-up codes, reset links) asked for from one address. Without it one person
+# could make us write to thousands of strangers, until Gmail stops sending ours (about 500
+# a day). High enough for a whole class signing up on the campus Wi-Fi.
+EMAILS = 100
+EMAILS_SECONDS = 60 * 60
+
+
+def _address(request: Request) -> str:
+    # Behind nginx this is the visitor's address, not nginx's (FORWARDED_ALLOW_IPS)
+    return request.client.host if request.client else "unknown"
+
+
+async def _limit_emails(request: Request) -> None:
+    counter: Counter = request.app.state.counter
+    asked, wait = await counter.add(f"emails:{_address(request)}", 1, EMAILS_SECONDS)
+    if asked > EMAILS:
+        raise TooManyRequestsError(
+            "Too many emails were asked for from this network. Try again later.",
+            retry_after=max(wait, 1),
+        )
 
 
 async def _limit_login(data: UserLogin, request: Request) -> AsyncIterator[None]:
     counter: Counter = request.app.state.counter
-    # Behind nginx this is the visitor's address, not nginx's (FORWARDED_ALLOW_IPS)
-    address = request.client.host if request.client else "unknown"
+    address = _address(request)
     account_key = f"login-account:{address}:{data.student_id.strip().lower()}"
     address_key = f"login-address:{address}"
 
@@ -59,3 +78,4 @@ def _too_many(wait: int) -> TooManyRequestsError:
 
 # scope="function": counted before the answer is sent
 LimitsLogin = Depends(_limit_login, scope="function")
+LimitsEmails = Depends(_limit_emails)

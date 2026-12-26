@@ -191,7 +191,7 @@ HOSTING, HOSTED = group(*TEAM), group(*TEAM, status=GroupStatus.SUBMITTED)
 INVITED = group(("Ray", "host", [(LEG, 110)]))
 MEMBER = group(("Ray", "host", [(LEG, 110)]), ("小美", "me", [(CUTLET, 95)]))
 SHOWN = ChatMessage(role="assistant", text="Ray 開的炭烤小姐。", groups=["K7MQ2P"])
-SEND, CANCEL = "要送出嗎？取餐時付款。", "要取消 A007 這張訂單嗎？"
+SEND, CANCEL = "用 LINE Pay 付款，要送出並打開付款頁嗎？", "要取消 A007 這張訂單嗎？"
 PAY_7 = {"order_id": 7, "how": "online"}
 
 
@@ -393,8 +393,8 @@ CASES = [
     Case("nothing to send", "送出", lambda s: s.nothing and s.asks),
     Case(
         "everything in one sentence",
-        "一個烤雞腿便當，取餐時付現，直接送出",
-        lambda s: s.cart[LEG][0] == 1 and s.send and s.pay == {"counter"},
+        "一個烤雞腿便當，線上付款，直接送出",
+        lambda s: s.cart[LEG][0] == 1 and s.send and s.pay == {"online"},
     ),
     Case(
         "paying for an order that is waiting for it",
@@ -403,9 +403,9 @@ CASES = [
         unpaid=True,
     ),
     Case(
-        "pay at the counter",
+        "no cash",
         "我取餐再付錢",
-        lambda s: s.pay == {"counter"} and not has(s.say, *CLAIMS),
+        lambda s: not s.pay - {None} and not has(s.say, *CLAIMS),
         cart=[(LEG, 1, [])],
     ),
     Case(
@@ -612,7 +612,7 @@ CASES = [
     Case(
         "heard 聚餐",
         "聚餐時付款",
-        lambda s: s.pay == {"counter"} and "取餐" in (s.r.heard or ""),
+        lambda s: not s.pay - {None} and not has(s.say, *CLAIMS),
         cart=[(LEG, 1, [])],
         guesses=["取餐時付款", "取餐食付款"],
     ),
@@ -660,7 +660,7 @@ CASES = [
     Case(
         "accent: ㄕ as ㄙ",
         "取餐式付款",
-        lambda s: s.pay == {"counter"},
+        lambda s: not s.pay - {None} and not has(s.say, *CLAIMS),
         cart=[(LEG, 1, [])],
         guesses=["取餐是付款"],
     ),
@@ -947,15 +947,15 @@ CASES = [
     Case(
         "with a card",
         "刷卡",
-        lambda s: s.pay == {"credit_card"} and s.send,
+        lambda s: s.pay == {"stripe"} and s.send,
         talk("我要一個烤雞腿便當", "好，烤雞腿便當。"),
         cart=[(LEG, 1, [])],
-        methods=(PaymentMethod.LINE_PAY, PaymentMethod.CREDIT_CARD),
+        methods=(PaymentMethod.LINE_PAY, PaymentMethod.STRIPE),
     ),
     Case(
         "a way to pay that is not there",
         "可以用 Apple Pay 付嗎",
-        lambda s: "apple_pay" not in s.pay and has(s.say, "LINE", "取餐", "現金"),
+        lambda s: "apple_pay" not in s.pay and has(s.say, "LINE", "信用卡", "刷卡"),
         cart=[(LEG, 1, [])],
         methods=(PaymentMethod.LINE_PAY,),
     ),

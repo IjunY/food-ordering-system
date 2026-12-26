@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from paying import pay_order
 
 from app.assistant.config import AssistantSettings, get_assistant_settings
 from app.assistant.llm import ModelError
@@ -360,14 +361,14 @@ def test_typed_messages_are_not_corrected(model: FakeModel, ask: Any) -> None:
 # ---------- Paying and cancelling ----------
 def test_how_they_want_to_pay(model: FakeModel, ask: Any, dish: dict[str, int]) -> None:
     cart = [{"line_id": "a", "item_id": dish["leg"], "quantity": 1}]
-    card = {"vendor_id": dish["vendor"], "pay": "counter"}
+    card = {"vendor_id": dish["vendor"], "pay": "online"}
     model.answers = [{"say": "ok", "checkout": [card]}]
     assert ask(cart=cart)[-1]["reply"]["checkout"] == [
         {
             "vendor_id": dish["vendor"],
             "pickup": "keep",
             "pickup_time": None,
-            "pay": "counter",
+            "pay": "online",
             "ask": True,
         }
     ]
@@ -433,12 +434,11 @@ def test_an_order_that_was_never_paid(
     assert reply["pay"] == {"order_id": order, "how": "online"}
     assert reply["say"] == "好。"
     assert "not paid yet, so the stall does not have it" in model.prompts[0]
-    # Once they have said they will pay at the counter there is nothing left to do
-    url = f"/api/orders/{order}/pay-at-pickup"
-    client.post(url, headers=me).raise_for_status()
-    model.answers = [{"say": "好", "pay": wanted}, {"say": "取餐再付就好"}]
+    # Once it is paid there is nothing left to do
+    pay_order(client, me, order)
+    model.answers = [{"say": "好", "pay": wanted}, {"say": "已經付好了"}]
     assert ask("我要付款")[-1]["reply"]["pay"] is None
-    assert "waiting for the stall, pay at pickup" in model.prompts[1]
+    assert "waiting for the stall, paid" in model.prompts[1]
 
 
 # ---------- Answers to what the app has asked ----------
@@ -498,7 +498,7 @@ def test_cancelling_is_only_proposed(
     url = f"/api/orders/{mine}"
     assert client.get(url, headers=me).json()["status"] == "confirming"
     # Once the stall has started it is too late
-    client.post(f"{url}/pay-at-pickup", headers=me).raise_for_status()
+    pay_order(client, me, mine)
     staff = auth_headers("staff0001", role=UserRole.STAFF, vendor_id=dish["vendor"])
     patch = {"status": "preparing"}
     client.patch(f"{url}/status", json=patch, headers=staff).raise_for_status()
@@ -697,11 +697,11 @@ def test_the_host_sends_it(
     friends.pick(me, [])
     assert group_reply({"code": code, "send": True}) is None  # nothing in it
     friends.join(ming, "小明")
-    wanted = {"code": code, "send": True, "pay": "counter"}
+    wanted = {"code": code, "send": True, "pay": "online"}
     model.answers = [{"say": "好。確定要送出嗎？", "group": wanted}]
-    reply = ask("結單，取餐付現")[-1]["reply"]
+    reply = ask("結單，線上付款")[-1]["reply"]
     assert reply["say"] == "好。"  # the app asks that
-    assert (reply["group"]["then"], reply["group"]["pay"]) == ("send", "counter")
+    assert (reply["group"]["then"], reply["group"]["pay"]) == ("send", "online")
     assert reply["group"]["pickup"] == "keep"
     assert group_reply({"code": code, "pickup": "asap"})["pickup"] == "asap"
     assert group_reply({"code": code, "pickup": "2020-01-01T12:00"}) is None

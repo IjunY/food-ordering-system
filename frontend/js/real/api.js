@@ -1,9 +1,8 @@
 // 真後端（FastAPI，app/）的轉接層：呼叫 /api，再把回傳轉成畫面用的欄位（和 mock/api.js 同一套）。
 //
 // 資料庫是唯一的資料來源：餐廳、菜單、加點選項、訂單、付款、店家設定、菜單管理、報表、平台管理、照片都走後端。
-// 付款：線上付款導到後端設定的金流商（LINE Pay、綠界的測試環境，或後端自己的模擬付款頁），付完再導回取餐券；
-//       Stripe 不用離開網站，在 #card-… 付（pages/card.js）；
-//       到店付款只是在訂單上註記，店家看板會顯示「未付款・到店付款」。
+// 付款：導到後端設定的金流商（LINE Pay 的測試環境，或後端自己的模擬付款頁），付完再導回取餐券；
+//       Stripe 不用離開網站，在 #card-… 付（pages/card.js）。
 // 還在前端的只有等候時間：用後端給的排隊數（queue_count）和品項的備餐時間估
 // 後端回傳的文字都是 {zh, en}，這裡依目前語言換成字串；店家要編輯兩種語言的欄位另外放在 edit 裡。
 import { kindsOf } from '../taste.js';
@@ -17,6 +16,29 @@ const loc = (v) => (v && typeof v === 'object' && 'zh' in v ? v[getLang()] ?? v.
 const en = () => getLang() === 'en';
 
 // 後端錯誤 → 讀得懂的訊息。422（欄位格式不對）的 detail 是陣列
+const MESSAGES = [
+  [/appears in existing orders/i, 'err.item_ordered'],
+  [/no longer waiting for payment|not awaiting payment/i, 'err.not_payable'],
+  [/already paid/i, 'err.already_paid'],
+  [/too small to pay by card/i, 'err.too_small'],
+  [/could not be refunded/i, 'err.refund'],
+  [/payment provider is not available/i, 'err.provider'],
+  [/method is not available/i, 'err.method'],
+  [/has not been paid yet/i, 'err.unpaid'],
+  [/cannot change an order from/i, 'err.order_moved'],
+  [/do not have permission|only the vendor's staff|only manage your own|can view orders but not/i, 'err.forbidden'],
+  [/too many emails/i, 'err.many_emails'],
+  [/already an admin/i, 'err.is_admin'],
+  [/at most 5 MB/i, 'err.photo_size'],
+  [/Upload a PNG/i, 'err.photo_type'],
+  [/^Invalid value$/, 'err.value'],
+  [/^((order|vendor|menu item|payment|member) )?not found$|this order has no payment/i, 'common.not_found'],
+];
+// 畫面上說的（message）；原本的英文留在 detail，給各頁分辨是哪一種錯誤
+const inWords = (detail) => {
+  const known = MESSAGES.find(([re]) => re.test(detail));
+  return known ? t(known[1]) : detail;
+};
 function errorMessage(body, res) {
   const d = body?.detail;
   if (Array.isArray(d)) return d.map((e) => `${(e.loc || []).slice(-1)[0] ?? ''} ${e.msg}`.trim()).join('；');
@@ -53,7 +75,8 @@ async function request(method, path, { json, blob, headers, signal } = {}) {
     // 尖峰時伺服器太忙（503），或 nginx 找不到能接的 app（502、504，回的是 nginx 的網頁不是 JSON）：
     // 給看得懂的中英文說明。後端自己的 502（例如金流商沒回應）有 detail，照原本的訊息
     const busy = res.status === 503 || ([502, 504].includes(res.status) && !body?.detail);
-    const err = busy ? problem('common.busy') : new Error(errorMessage(body, res));
+    const detail = errorMessage(body, res);
+    const err = busy ? problem('common.busy') : Object.assign(new Error(inWords(detail)), { detail });
     err.status = res.status; // 讓呼叫的地方分辨是哪一種錯誤
     err.retryAfter = Number(res.headers.get('Retry-After')) || 0; // 429：要等幾秒
     throw err;
@@ -117,8 +140,8 @@ function toRestaurant(v, items = []) {
     is_open: true, is_accepting_orders: v.is_accepting_orders, status: 'active',
     queue_count: e.queue_count, wait_minutes: e.wait_minutes,
     image_url: v.image_url, cover_image_url: v.cover_image_url, phone: '',
-    // 後端沒有「到店付款」的開關：每家都可以。預約取餐由店家開關，時段規則見 js/pickup.js
-    allow_cash_on_pickup: true, allow_scheduled_pickup: v.allow_scheduled_pickup, pickup_hours: v.pickup_hours || [],
+    // 預約取餐由店家開關，時段規則見 js/pickup.js
+    allow_scheduled_pickup: v.allow_scheduled_pickup, pickup_hours: v.pickup_hours || [],
     // 店家設定頁編輯用（兩種語言）
     edit: { name: v.name, location: v.location, description: v.description, opening_hours: v.opening_hours, area: v.area },
     kinds: kindsOf(v.name.zh, items.map((i) => ({ name: i.item_name.zh, category: i.category.zh }))),
@@ -251,7 +274,7 @@ const PASSWORD_ERRORS = [
   [/invalid or has expired/i, 'link_invalid'],
 ];
 function tagPasswordError(err) {
-  if (err.status === 400 || err.status === 409) err.code = PASSWORD_ERRORS.find(([re]) => re.test(err.message))?.[1];
+  if (err.status === 400 || err.status === 409) err.code = PASSWORD_ERRORS.find(([re]) => re.test(err.detail))?.[1];
   return err;
 }
 
@@ -305,14 +328,14 @@ async function getCatalog() {
 }
 
 // 後端的訂單 → 畫面的訂單（顧客和店家看到的一樣）
-// 「確認中」的單：線上付好了是 paid（等店家接單）；還沒付是 pending_payment（到店付款的也是，但已經選好付款方式）
+// 「確認中」的單：付好了是 paid（等店家接單）；還沒付是 pending_payment
 async function toOrder(o) {
   const { vendors, dishes } = await getCatalog();
   const v = vendors.get(o.vendor_id);
   const id = String(o.id);
   const paid = o.payment_status === 'paid';
   const refunded = o.payment_status === 'refunded'; // 線上付過、訂單取消後已退款
-  const method = paid || refunded ? o.payment_method : o.pay_at_pickup ? 'cash_on_pickup' : null;
+  const method = paid || refunded ? o.payment_method : o.pay_at_pickup ? 'cash_on_pickup' : null; // 以前的訂單可能是到店付款
 
   let status = o.status === 'picked up' ? 'picked_up' : o.status;
   if (status === 'confirming') status = paid ? 'paid' : 'pending_payment';
@@ -362,6 +385,7 @@ async function toOrder(o) {
 }
 // 下單、取消常遇到的錯誤，說成看得懂的話（後端的訊息是英文）
 const KNOWN_ERRORS = [
+  [/not free/i, 'order.err.free'],
   [/is not available|does not exist|add-on|option/i, 'order.err.sold_out'],
   [/not taking orders/i, 'order.err.paused'],
   [/can no longer be cancelled|Cannot change an order/i, 'order.err.cancel'],
@@ -371,7 +395,7 @@ async function plainly(work) {
   try {
     return await work;
   } catch (err) {
-    const known = KNOWN_ERRORS.find(([re]) => re.test(err.message));
+    const known = KNOWN_ERRORS.find(([re]) => re.test(err.detail));
     throw known ? Object.assign(problem(known[1]), { status: err.status }) : err;
   }
 }
@@ -403,29 +427,20 @@ export async function listMyOrders() {
   return Promise.all(list.map((o) => toOrder(o)));
 }
 
-// 付款方式：後端開放的線上付款＋到店付款。
-// Apple Pay 只有 Safari 和 iPhone、iPad 的瀏覽器能用，其他裝置不列出來（綠界的頁面上也不能按）
+// 付款方式：後端開放的那幾種。
+// Apple Pay 只有 Safari 和 iPhone、iPad 的瀏覽器能用，而且網站要有 https；不能用的裝置不列出來
 export async function listPaymentMethods() {
   const { methods } = await getPaymentConfig();
-  const apple = 'ApplePaySession' in window;
-  // 站內的 Apple Pay 還要網站有 https 才能用；綠界的是在它自己的網站上付，沒關係
-  const works = { apple_pay: apple, stripe_apple: apple && location.protocol === 'https:' };
-  const online = methods.filter((m) => works[m] ?? true)
+  const apple = 'ApplePaySession' in window && location.protocol === 'https:';
+  return methods.filter((m) => apple || m !== 'stripe_apple')
     .map((m) => ({ method: m, label: t(`pay.method.${m}`), hint: t(`pay.hint.${m}`) }));
-  return [...online, { method: 'cash_on_pickup', short: t('pay.short.cash'), label: t('pay.method.cash_on_pickup'), hint: t('pay.hint.cash') }];
 }
 
-// 到店付款：註記在訂單上就好。線上付款：後端建立付款，回傳付款頁網址，畫面把瀏覽器導過去，
+// 後端建立付款，回傳付款頁網址，畫面把瀏覽器導過去，
 // 付完（或取消）後金流商把瀏覽器導回後端，後端確認後再導回取餐券（#paid-訂單）或付款頁（#pay-訂單）
 export async function pay(order_id, method) {
-  if (method === 'cash_on_pickup') {
-    await http('POST', `/orders/${encodeURIComponent(order_id)}/pay-at-pickup`);
-    return { status: 'succeeded' };
-  }
   const res = await http('POST', '/payments', { order_id: Number(order_id), method });
-  // 綠界的付款頁有英文版，由後端的中繼頁告訴它
-  const url = res.checkout_url + (res.checkout_url.startsWith('/api/payments/ecpay/') && en() ? '?lang=en' : '');
-  return { status: 'redirect', url };
+  return { status: 'redirect', url: res.checkout_url };
 }
 
 // Stripe 的站內付款頁（pages/card.js）。token：Stripe.js 給的一次性代號，做完 3D 驗證再來時不用帶
@@ -433,12 +448,12 @@ export const cardPayment = (no) => http('GET', `/payments/stripe/${encodeURIComp
 export const payCard = (no, token = null) => http('POST', `/payments/stripe/${encodeURIComponent(no)}/pay`, { confirmation_token: token });
 
 // ======================= 店家接單看板 =======================
-// 看板只放店家該處理的單：線上付好的、選了到店付款的，以及已接單、可取餐的。
-// 還沒付款（也沒選到店付款）的單不放，免得顧客沒付錢店家就開始做
+// 看板只放店家該處理的單：付好的，以及已接單、可取餐的。
+// 還沒付款的單不放，免得顧客沒付錢店家就開始做
 export async function adminListOrders() {
   // 只抓還沒結束的單，已取餐、已取消的不用每次重抓
   const list = await http('GET', '/orders?status=confirming&status=preparing&status=ready&limit=200');
-  const active = list.filter((o) => (o.status === 'confirming' ? o.payment_status === 'paid' || o.pay_at_pickup : ['preparing', 'ready'].includes(o.status)));
+  const active = list.filter((o) => (o.status === 'confirming' ? o.payment_status === 'paid' : ['preparing', 'ready'].includes(o.status)));
   const orders = await Promise.all(active.map((o) => toOrder(o)));
   // 照「該開始做的時間」排：一般的單看下單時間，預約的單看建議開始做的時間（遠的預約排後面）
   const due = (o) => Date.parse(o.start_by || o.created_at);

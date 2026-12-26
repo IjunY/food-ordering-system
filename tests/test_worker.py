@@ -6,9 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
-from test_ecpay import IV, KEY, MERCHANT, FakeEcpay
 
 from app import worker
 from app.auth.states import UserRole
@@ -16,7 +14,6 @@ from app.menu.models import MenuItem
 from app.orders.models import Order
 from app.orders.states import OrderStatus
 from app.orders.unpaid import UNPAID_FOR, cancel_unpaid
-from app.payments.ecpay import EcpayProvider
 from app.payments.models import Payment
 from app.payments.states import PaymentMethod, PaymentStatus
 
@@ -102,17 +99,10 @@ def add_payment(sessions: sessionmaker[Session]) -> Callable[..., None]:
     return add
 
 
-def status_after(
-    sessions: sessionmaker[Session], order_id: int, ecpay: FakeEcpay | None = None
-) -> OrderStatus:
+def status_after(sessions: sessionmaker[Session], order_id: int) -> OrderStatus:
     """The order's status after the worker did its round."""
-    provider = (
-        EcpayProvider(MERCHANT, KEY, IV, "https://ecpay", "http://testserver", ecpay)
-        if ecpay
-        else None
-    )
     with sessions() as session:
-        cancel_unpaid(session, provider)
+        cancel_unpaid(session)
     with sessions() as session:
         return session.get_one(Order, order_id).status
 
@@ -134,18 +124,6 @@ def test_a_new_order_has_time_to_be_paid(
     sessions: sessionmaker[Session], place: Callable[..., int]
 ) -> None:
     order_id = place(UNPAID_FOR - timedelta(minutes=1))
-    assert status_after(sessions, order_id) is OrderStatus.CONFIRMING
-
-
-def test_an_order_to_pay_at_pickup_stays(
-    client: TestClient,
-    sessions: sessionmaker[Session],
-    customer: dict[str, str],
-    place: Callable[..., int],
-) -> None:
-    order_id = place()
-    response = client.post(f"/api/orders/{order_id}/pay-at-pickup", headers=customer)
-    assert response.status_code == 200, response.text
     assert status_after(sessions, order_id) is OrderStatus.CONFIRMING
 
 
@@ -195,76 +173,6 @@ def test_the_last_try_to_pay_counts(
     order_id = place(timedelta(hours=2))
     add_payment(order_id, status, timedelta(minutes=started), timedelta(minutes=ends))
     assert status_after(sessions, order_id) is expected
-
-
-@pytest.fixture
-def card_order(place: Callable[..., int], add_payment: Callable[..., None]):
-    """An old order whose card payment we never heard the result of. Returns the order's
-    id and the payment's trade number."""
-
-    def make(status: PaymentStatus = PaymentStatus.PENDING) -> tuple[int, str]:
-        order_id = place(timedelta(hours=2))
-        started, ends = timedelta(minutes=30), timedelta(minutes=-15)
-        add_payment(order_id, status, started, ends, PaymentMethod.CREDIT_CARD)
-        return order_id, f"test-{order_id}-{status}"
-
-    return make
-
-
-def payment_of(sessions: sessionmaker[Session], order_id: int) -> Payment:
-    with sessions() as session:
-        return session.scalars(
-            select(Payment).where(Payment.order_id == order_id)
-        ).one()
-
-
-def test_paid_at_ecpay_and_then_closed_the_browser(
-    sessions: sessionmaker[Session], card_order: Callable[..., tuple[int, str]]
-) -> None:
-    ecpay = FakeEcpay()
-    order_id, trade_no = card_order()
-    ecpay.paid[trade_no] = 80
-    assert status_after(sessions, order_id, ecpay) is OrderStatus.CONFIRMING
-    assert payment_of(sessions, order_id).status is PaymentStatus.PAID
-    assert ecpay.refund_actions() == []
-
-
-def test_paid_at_ecpay_but_already_marked_as_expired(
-    sessions: sessionmaker[Session], card_order: Callable[..., tuple[int, str]]
-) -> None:
-    # Looking at the order after 15 minutes marks the payment as expired, for good. So
-    # the money goes back
-    ecpay = FakeEcpay()
-    order_id, trade_no = card_order(PaymentStatus.EXPIRED)
-    ecpay.paid[trade_no] = 80
-    assert status_after(sessions, order_id, ecpay) is OrderStatus.CANCELLED
-    assert payment_of(sessions, order_id).refunded_at is not None
-    assert ecpay.refund_actions() == ["N"]
-
-
-def test_left_ecpay_without_paying(
-    sessions: sessionmaker[Session], card_order: Callable[..., tuple[int, str]]
-) -> None:
-    ecpay = FakeEcpay()
-    order_id, _ = card_order()
-    assert status_after(sessions, order_id, ecpay) is OrderStatus.CANCELLED
-
-
-def test_no_answer_from_ecpay_leaves_the_order_for_later(
-    sessions: sessionmaker[Session],
-    place: Callable[..., int],
-    card_order: Callable[..., tuple[int, str]],
-) -> None:
-    ecpay = FakeEcpay()
-    ecpay.down = True
-    order_id, _ = card_order()
-    other_id = place()  # never got as far as ECPay
-    assert status_after(sessions, order_id, ecpay) is OrderStatus.CONFIRMING
-    with sessions() as session:
-        assert session.get_one(Order, other_id).status is OrderStatus.CANCELLED
-
-    ecpay.down = False
-    assert status_after(sessions, order_id, ecpay) is OrderStatus.CANCELLED
 
 
 def test_more_orders_than_fit_in_one_batch(

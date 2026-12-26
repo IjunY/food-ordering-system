@@ -125,9 +125,9 @@ export function keepFocus() {
 }
 
 // ---------- 訂單 ----------
-// 訂單狀態 → 走到第幾步：-1 還沒付款、0 等店家確認（到店付款的單也是）、1 製作中、2 可取餐、3 已取餐、4 已取消
-const STEP = { paid: 0, accepted: 1, preparing: 1, ready: 2, picked_up: 3, cancelled: 4 };
-export const stepOf = (o) => (o.status === 'pending_payment' ? (o.payment_method ? 0 : -1) : STEP[o.status]);
+// 訂單狀態 → 走到第幾步：-1 還沒付款、0 等店家確認、1 製作中、2 可取餐、3 已取餐、4 已取消
+const STEP = { pending_payment: -1, paid: 0, accepted: 1, preparing: 1, ready: 2, picked_up: 3, cancelled: 4 };
+export const stepOf = (o) => STEP[o.status];
 export const stepName = (st) => t(`pass.st.${{ '-1': 'pending_payment', 0: 'paid', 1: 'preparing', 2: 'ready', 3: 'picked_up', 4: 'cancelled' }[st]}`);
 export const isActive = (o) => stepOf(o) < 3;
 // 進行中的排前面：可以取餐的最先

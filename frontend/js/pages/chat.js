@@ -1,4 +1,4 @@
-// AI 點餐：一段對話，從想吃什麼、放進購物車、送出、取餐時付或線上付，到團購，都可以用說的。
+// AI 點餐：一段對話，從想吃什麼、放進購物車、送出、付款，到團購，都可以用說的。
 //
 // AI（後端 app/assistant）要做什麼，後端檢查過，由這裡照著做：改購物車、列餐點、秀訂單、改自己在團購點的，
 // 還有對方說清楚了的取消、加入、退出。送出訂單和付款一定要對方自己點頭（confirm.js）；打字、點按鈕、用說的（talk.js）走同一條路，就是這裡的 respond。
@@ -11,7 +11,7 @@ import * as C from '../components.js';
 import * as U from '../parts.js';
 import { petName, warmPet } from '../pet.js';
 import { stall, knownStall, chosenOf, withDefaults } from '../stalls.js';
-import { loadPayMethods, lastPay, methodOf, wayOf, unpaid } from '../pay.js';
+import { loadPayMethods, methodOf, unpaid } from '../pay.js';
 import { openDish, MAX_QTY } from '../dishdialog.js';
 import { canTalk, talking, readsAll, startTalking, doInstead, talkBar, tell } from '../talk.js';
 import { doubts, meansAll } from '../yesno.js';
@@ -289,8 +289,8 @@ async function take(reply, m, { q, asks, words, before, unsure }) {
   const others = next.some((x) => x.kind === 'order') ? asks.filter((x) => x.kind === 'order' && !next.some((y) => y.rid === x.rid)) : [];
   return partsOf(attach(m, moved ? [...next, ...others] : asks));
 }
-// 沒說怎麼付：用說的就先算取餐時付（不用碰螢幕），打字的照上次的
-const wayFor = (said) => wayOf(methodOf(said ?? (talking() ? 'counter' : lastPay())));
+// 沒說怎麼付：照上次的
+const wayFor = (said) => methodOf(said ?? 'online');
 
 // 對方打的字、點的建議
 async function userSays(text) {
@@ -544,7 +544,7 @@ export const backFromPayment = (page, paid) => async (params) => {
   await Promise.all([freshOrder(oid), back.code && loadGroup(back.code), loadPayMethods(), loadFor([{ asks: later }])]);
   // 去付款的時候訂單被取消了（放太久、店家拒單）：說取消了，不再問要不要付
   const lost = orderOf(oid)?.status === 'cancelled';
-  // 有哪些付款方式要先拿到才能算 wayFor，不然會變成取餐時付
+  // 有哪些付款方式要先拿到才能算 wayFor
   const asks = [...(paid || lost ? [] : [{ kind: 'pay', oid, code: back.code, pay: wayFor('online') }]), ...later];
   let m = chat.messages.at(-1);
   const text = inChat(() => (lost ? orderNews(orderOf(oid)) : t(paid ? 'chat.paid' : 'chat.pay_failed')));

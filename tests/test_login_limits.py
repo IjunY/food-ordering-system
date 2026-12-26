@@ -106,3 +106,25 @@ def test_signing_in_works_while_redis_is_down(
     for _ in range(4):
         assert login(client, password="wrong").status_code == 401
     assert login(client).status_code == 200
+
+
+def test_emails_from_one_address_are_limited(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sign-up codes and reset links together; signing up asked for two already."""
+    monkeypatch.setattr(limits, "EMAILS", 4)
+
+    def code(n: int) -> Response:
+        body = {"email": f"stranger{n}@example.com"}
+        response: Any = client.post("/api/auth/register/send-code", json=body)
+        return response
+
+    assert code(1).status_code == 202
+    forgot = {"account": "990000001"}
+    assert client.post("/api/auth/forgot-password", json=forgot).status_code == 202
+    blocked = code(2)
+    assert blocked.status_code == 429
+    assert 0 < int(blocked.headers["Retry-After"]) <= limits.EMAILS_SECONDS
+    assert client.post("/api/auth/forgot-password", json=forgot).status_code == 429
+    # Signing in is not affected
+    assert login(client).status_code == 200

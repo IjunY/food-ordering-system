@@ -15,25 +15,11 @@ from app.core.config import get_settings
 from app.core.db import get_engine, wait_for_standby
 from app.orders.unpaid import cancel_unpaid
 from app.payments.config import get_payment_settings
-from app.payments.ecpay import EcpayProvider
 from app.payments.stripe import StripeProvider
 
 logger = logging.getLogger("app.worker")
 
 EVERY_SECONDS = 60.0
-
-
-def ecpay_provider() -> EcpayProvider | None:
-    settings = get_payment_settings()
-    if not settings.ecpay_merchant_id:
-        return None
-    return EcpayProvider(
-        merchant_id=settings.ecpay_merchant_id,
-        hash_key=settings.ecpay_hash_key.get_secret_value(),
-        hash_iv=settings.ecpay_hash_iv.get_secret_value(),
-        api_url=settings.ecpay_api_url,
-        app_url=get_settings().app_url,
-    )
 
 
 def stripe_provider() -> StripeProvider | None:
@@ -45,7 +31,7 @@ def run_once(session_factory: sessionmaker[Session]) -> None:
     with session_factory() as session:
         # It may find out that an order was paid, or give money back
         wait_for_standby(session)
-        cancelled = cancel_unpaid(session, ecpay_provider(), stripe=stripe_provider())
+        cancelled = cancel_unpaid(session, stripe_provider())
     if cancelled:
         logger.info("Cancelled %s unpaid order(s)", cancelled)
 

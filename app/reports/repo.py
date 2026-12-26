@@ -28,7 +28,8 @@ class OrderNumbers:
     avg_wait_seconds: float | None
 
 
-# Orders the vendor got to see: paid online, to be paid at pickup, or already accepted.
+# Orders the vendor got to see: paid online, already accepted, or
+# (older orders) to be paid at pickup.
 # An order whose customer left without paying is no sale, and no cancellation either.
 _REAL = or_(
     Order.pay_at_pickup,

@@ -26,10 +26,10 @@ test('先猜的那個大多是對的', () => {
 const MEANS = {
   好: 'yes', 好啊: 'yes', 可以: 'yes', 對: 'yes', 對啊: 'yes', 送出: 'yes', 好送出: 'yes', 沒問題: 'yes', 好松粗: 'yes',
   不要: 'no', 先不要: 'no', 不用了: 'no', 取消: 'no', 等一下: 'no', 布要: 'no',
-  線上付款: 'online', 我要線上付款: 'online', 付現: 'counter', 取餐再付: 'counter', 取餐時付款: 'counter',
+  線上付款: 'online', 我要線上付款: 'online',
   yes: 'yes', yep: 'yes', okay: 'yes', sure: 'yes', 'send it': 'yes', 'Yes, send it': 'yes',
   no: 'no', nope: 'no', 'not yet': 'no', 'no thanks': 'no', 'hold on': 'no', 'cancel it': 'no',
-  'pay online': 'online', "I'll pay cash": 'counter',
+  'pay online': 'online',
 };
 const NOTHING_HEARD = ['是', 'yeah']; // 兩個都沒聽到，或只有沒聽完的雜音
 for (const main of ['zh', 'en']) {

@@ -48,9 +48,8 @@ browser -> proxy (nginx, port 8000) -> app copy 1 to 6 -> db, db2, db3 (Postgres
   minute for it to show. If Redis is down, the app reads from the database instead.
 - The `worker` container (`app/worker.py`) does what nobody asks for by opening a page.
   Every minute it cancels the orders that nobody has paid, or tried to pay, for 20
-  minutes (`UNPAID_FOR` in `app/orders/unpaid.py`); orders to be paid at pickup stay. It
-  asks ECPay first, because a customer can pay there without us hearing of it. There is
-  one, however many copies of the app run. What it did: `docker compose logs worker`.
+  minutes (`UNPAID_FOR` in `app/orders/unpaid.py`). It asks Stripe first, in case its
+  answer to a payment got lost. There is one, however many copies of the app run. What it did: `docker compose logs worker`.
 - The shared volume works because all copies run on one machine. Copies on several
   machines would need shared photo storage (e.g. S3) instead.
 - `docker compose logs app` shows every copy, with its number in front of each line.
@@ -118,6 +117,35 @@ uv run uvicorn app.main:create_app --factory --reload
 so point uvicorn at `app.main:create_app` (not `app.main:app`) and pass
 `--factory` to say so explicitly. `tests/test_container_entrypoint.py` checks
 that the Dockerfile's `CMD` stays in sync with this.
+
+### On the internet, for a demo (Tailscale Funnel)
+
+[Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) gives the app
+running on your computer a public https address. It works as long as the computer is on, awake and connected.
+
+1. Install [Tailscale](https://tailscale.com/download) and sign in.
+2. In `.env`:
+
+   ```
+   APP_ENV=prod
+   APP_BIND=127.0.0.1
+   APP_URL=https://<computer>.<tailnet>.ts.net
+   PAYMENT_PROVIDER=linepay,stripe
+   ```
+
+   `APP_URL` is the address Funnel shows in step 4; reset links in emails use it. With
+   the LINE Pay sandbox and Stripe's test keys nobody is really charged, in `prod` either.
+   `MAIL_SMTP_HOST` and `MAIL_SMTP_PASSWORD` must be filled in: in `prod` a sign-up code
+   that could not be emailed is not shown anywhere else. `DEMO_PASSWORD` protects the admin
+   account from the whole internet, so make it a good one. It only counts for accounts that
+   the first start creates; change the password of existing ones in the app.
+3. `docker compose up --build -d`
+4. `tailscale funnel --bg 8001`. The first time it prints a link where you allow Funnel.
+   Use 8001, not 8000: only there does the app learn each visitor's own address, and
+   without it everybody shares one limit on wrong passwords. To stop:
+   `tailscale funnel reset`.
+5. For Apple Pay: in the Stripe dashboard's test mode, add the address (without `https://`) under
+   Settings, Payment method domains. The other ways to pay work without this.
 
 ## Database and data
 
@@ -309,7 +337,8 @@ The pay button goes through the backend's payments module (`app/payments`).
 `PAYMENT_PROVIDER` in `.env` picks the provider:
 
 - `mock` (default): the backend's own checkout page with "success / fail"
-  buttons. No account needed.
+  buttons. No account needed. Anyone can press "success", so with `APP_ENV=prod` the app
+  does not start with it, unless `PAYMENT_MOCK_IN_PROD=true` (only for a demo).
 - `linepay`: the LINE Pay **sandbox** (no real money).
   1. Create a sandbox channel at
      https://pay.line.me/tw/developers/techsupport/sandbox/creation; LINE Pay
@@ -322,22 +351,6 @@ The pay button goes through the backend's payments module (`app/payments`).
      the server asks LINE Pay to confirm the charge and then shows the pickup
      pass. Works on localhost: LINE Pay only redirects the browser, it does not
      call our server.
-
-- `ecpay`: the ECPay (綠界) **test environment**: credit card and Apple Pay, no real
-  money (`app/payments/ecpay.py`).
-  1. In `.env`: `PAYMENT_PROVIDER=ecpay`, plus the three `PAYMENT_ECPAY_...` lines from
-     `.env.example` (ECPay's public test shop, no account needed), then restart the app.
-  2. Pay with "Credit card": card `4311-9522-2222-2222`, any future date, any 3-digit
-     code; the text-message code is `1234`. ECPay's page also offers a few other
-     wallets, which cannot be turned off.
-  3. "Apple Pay" is only listed in Safari and in browsers on iPhone and iPad.
-  4. ECPay charges on its own page and then sends the result twice: through the
-     customer's browser (`/api/payments/ecpay/result`, works on localhost) and from its
-     server (`/api/payments/ecpay/notify`, only reaches a public address on port 80 or
-     443). Both carry a checksum, which is what the app trusts. If the browser was closed
-     too early, pressing "pay" again asks ECPay first, so nobody pays twice.
-  5. Money that arrives too late (the order was cancelled, or was paid another way) is
-     refunded automatically.
 
 - `stripe`: Stripe's **test environment**: credit card and Apple Pay on our own page, without
   leaving the site (`app/payments/stripe.py`, `frontend/js/pages/card.js`). No real money.
@@ -355,14 +368,18 @@ The pay button goes through the backend's payments module (`app/payments`).
      a card in Wallet. It cannot be tested on localhost.
   5. Stripe takes at least US$0.50, so orders under about NT$17 cannot be paid this way.
 
-Several can be on together: `PAYMENT_PROVIDER=linepay,ecpay`. Each payment
+Several can be on together: `PAYMENT_PROVIDER=linepay,stripe`. Each payment
 remembers how it was made (`payments.method`), so refunds go to the right provider. Keep
 a provider's keys in `.env` after turning it off, or its old orders cannot be refunded.
 
-"Pay at pickup" marks the order (`POST /api/orders/{id}/pay-at-pickup`) instead.
-The vendor's board has four columns: unpaid (pay at counter), paid (not
-accepted yet), accepted (preparing) and ready. Orders that are neither paid
-nor marked pay-at-pickup stay off the board, and accepting one is refused (409).
+Every order is paid online; there is no paying at pickup. The vendor's board has three
+columns: paid (not accepted yet), accepted (preparing) and ready. Unpaid orders stay off
+the board, and accepting one is refused (409). An order of only free items is refused
+too (400), because it could never be paid.
+
+Older orders may have been paid at pickup or through ECPay, which the app used to have.
+They still show up in the history and the reports. One paid through ECPay can no longer be
+cancelled, because the app cannot refund it.
 
 An order can book a pickup time: send `pickup_time` (with a timezone) in
 `POST /api/orders`; leave it out for "as soon as possible". It must be on a

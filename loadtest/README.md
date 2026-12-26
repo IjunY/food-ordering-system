@@ -99,8 +99,9 @@ went from 6 to 24.
 
 ## What it does not cover
 
-- **Online payment.** Students choose pay-at-pickup. Never point a load test at LINE
-  Pay's sandbox. To test the payment code, add a mock-provider flow.
+- **Waiting for LINE Pay or Stripe.** Students pay on the backend's own mock page. Never
+  point a load test at a real provider's sandbox. (Results from before 2026-12-26 are from
+  when students could pay at pickup: one request less per order.)
 - **Sign-up and login.** The test uses tokens made by `seed.py`, so it measures ordering
   and polling, not argon2. Logging in is deliberately expensive (about 64 MiB of memory
   per password check), so a login rush, such as everyone opening the app
