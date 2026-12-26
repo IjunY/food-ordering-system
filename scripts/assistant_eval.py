@@ -6,6 +6,7 @@ Asks the real model, so it is not part of pytest. Needs the seeded database:
 """
 
 import argparse
+import logging
 import statistics
 import time
 from collections.abc import Callable
@@ -1060,14 +1061,23 @@ def load() -> Facts:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="sonnet")
+    parser.add_argument("--model", default="claude-sonnet-5-6")
+    parser.add_argument(
+        "--provider",
+        choices=["claude_cli", "claude_api"],
+        default="claude_cli",
+        help="claude_api uses ASSISTANT_API_KEY and costs money",
+    )
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--part", default="1/1", help="2/3: the second third of them")
     parser.add_argument("--only", default="", help="words in the names, with commas")
     args = parser.parse_args()
+    if args.provider == "claude_api":  # shows the tokens of each answer
+        logging.basicConfig(level=logging.WARNING)
+        logging.getLogger("app.assistant.llm").setLevel(logging.INFO)
     part, parts = map(int, args.part.split("/"))
     cases = [c for c in CASES[part - 1 :: parts] if has(c.name, *args.only.split(","))]
-    model = get_model(AssistantSettings(provider="claude_cli", model=args.model))
+    model = get_model(AssistantSettings(provider=args.provider, model=args.model))
     assert model is not None
     facts = load()
     with ThreadPoolExecutor(args.jobs) as pool:

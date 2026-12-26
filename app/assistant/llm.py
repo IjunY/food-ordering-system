@@ -1,7 +1,7 @@
 """Where the assistant's answers come from.
 
-LanguageModel is all the rest of the assistant knows about. To add a provider (e.g. one
-that calls an API with a key), write a class with stream() and return it in get_model().
+LanguageModel is all the rest of the assistant knows about. To add a provider, write a
+class with stream() and return it in get_model().
 """
 
 import atexit
@@ -18,6 +18,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
+from anthropic import Anthropic, AnthropicError
+
 from app.assistant.config import AssistantSettings
 from app.assistant.prompt import SYSTEM
 
@@ -25,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 class ModelError(Exception):
-    """No usable answer: not installed, not signed in, over its limit, too slow..."""
+    """No usable answer: not installed, no or a wrong key, over its limit, too slow..."""
 
 
 class LanguageModel(Protocol):
@@ -33,6 +35,79 @@ class LanguageModel(Protocol):
         """The answer to one prompt, piece by piece. SYSTEM and the menu are the same for
         every message, so a provider can let the model keep them (prompt caching)."""
         ...
+
+
+class ClaudeApi:
+    """Asks the Claude API, with a key. What it costs is billed to the key's owner."""
+
+    # Room for the thinking and the answer; an answer is about 300
+    MAX_TOKENS = 8000
+
+    def __init__(self, api_key: str, model: str, timeout_seconds: float) -> None:
+        if not api_key:
+            raise ModelError("ASSISTANT_API_KEY is empty")
+        self._model = model
+        self._timeout = timeout_seconds
+        self._client = Anthropic(
+            api_key=api_key, timeout=timeout_seconds, max_retries=1
+        )
+
+    def stream(self, prompt: str, menu: str) -> Iterator[str]:
+        late = threading.Event()
+        try:
+            with self._client.beta.messages.stream(
+                model=self._model,
+                max_tokens=self.MAX_TOKENS,
+                # The rules with the menu are long and the same for everybody. The API
+                # keeps them for 5 minutes after each use, and reading them from there
+                # costs a twentieth.
+                system=[
+                    {
+                        "type": "text",
+                        "text": f"{SYSTEM}\n{menu}\n",
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                messages=[{"role": "user", "content": prompt}],
+                output_config={"effort": "low"},
+                # When the model's safety check stops a harmless message, another model
+                # answers it
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+            ) as stream:
+
+                def give_up() -> None:
+                    late.set()
+                    stream.close()
+
+                # The client's own timeout is for silence. This one is for the whole answer
+                timer = threading.Timer(self._timeout, give_up)
+                timer.daemon = True
+                timer.start()
+                try:
+                    yield from stream.text_stream
+                    message = stream.get_final_message()
+                finally:
+                    timer.cancel()
+        except Exception as exc:
+            # Closing it from the timer's thread can surface as any kind of error
+            if late.is_set():
+                raise ModelError("The Claude API gave no answer in time") from exc
+            if isinstance(exc, AnthropicError):
+                raise ModelError(
+                    f"The Claude API: {type(exc).__name__}: {exc}"
+                ) from exc
+            raise
+        if message.stop_reason != "end_turn":
+            raise ModelError(f"The Claude API stopped early: {message.stop_reason}")
+        usage = message.usage
+        logger.info(
+            "Assistant: %s tokens in, %s from the cache, %s put there, %s out",
+            usage.input_tokens,
+            usage.cache_read_input_tokens,
+            usage.cache_creation_input_tokens,
+            usage.output_tokens,
+        )
 
 
 def _find_claude() -> str:
@@ -183,6 +258,9 @@ class ClaudeCli:
         shutil.rmtree(self._dir, ignore_errors=True)
 
 
+_claude_api = lru_cache(ClaudeApi)
+
+
 @lru_cache
 def _claude_cli(settings_json: str) -> ClaudeCli:
     return ClaudeCli(AssistantSettings.model_validate_json(settings_json))
@@ -190,6 +268,9 @@ def _claude_cli(settings_json: str) -> ClaudeCli:
 
 def get_model(settings: AssistantSettings) -> LanguageModel | None:
     """The configured model, or None when the assistant is off."""
+    if settings.provider == "claude_api":
+        key = settings.api_key.get_secret_value().strip()
+        return _claude_api(key, settings.model, settings.timeout_seconds)
     if settings.provider == "claude_cli":
         return _claude_cli(settings.model_dump_json())
     return None

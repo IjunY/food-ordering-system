@@ -126,6 +126,11 @@ services:
       PAYMENT_ECPAY_MERCHANT_ID: ${PAYMENT_ECPAY_MERCHANT_ID:-}
       PAYMENT_ECPAY_HASH_KEY: ${PAYMENT_ECPAY_HASH_KEY:-}
       PAYMENT_ECPAY_HASH_IV: ${PAYMENT_ECPAY_HASH_IV:-}
+      # The AI tab: off, or claude_api with a key (.env.example)
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-off}
+      ASSISTANT_API_KEY: ${ASSISTANT_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-sonnet-5-6}
+      ASSISTANT_HOURLY_LIMIT: ${ASSISTANT_HOURLY_LIMIT:-60}
       # Links in emails point here (set it to the LAN address for a demo on other computers)
       APP_URL: ${APP_URL:-http://localhost:8000}
       # Email (sign-up codes, "forgot password" links); without MAIL_SMTP_HOST and

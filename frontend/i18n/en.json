@@ -773,6 +773,7 @@
   "chat.clear_ask": "Clear this chat? Your cart and orders stay as they are.",
   "chat.err": "The AI cannot answer right now. Try again, or order from the Stalls tab.",
   "chat.err_busy": "Many people are asking right now. Please try again in a few seconds.",
+  "chat.err_limit": "You have asked a lot this hour. Try again in {n} min, or order from the Stalls tab.",
   "chat.retry": "Ask again",
   "chat.wait_answer": "Let me finish this answer, then tap again.",
   "chat.picked": "I will have the {name}",

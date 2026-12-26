@@ -773,6 +773,7 @@
   "chat.clear_ask": "要清除這段對話嗎？購物車和訂單不受影響。",
   "chat.err": "AI 現在沒辦法回答。可以再試一次，或到「攤位」自己點。",
   "chat.err_busy": "現在很多人在用，請過幾秒再試一次。",
+  "chat.err_limit": "你這一小時問了很多次，請 {n} 分鐘後再問，或到「攤位」自己點。",
   "chat.retry": "再問一次",
   "chat.wait_answer": "等我回答完這一句，再按一次。",
   "chat.picked": "我要{name}",

@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from app.assistant import service
 from app.assistant.config import AssistantSettings, get_assistant_settings
+from app.assistant.limits import LimitsChat
 from app.assistant.llm import ClaudeCli, LanguageModel, ModelError, get_model
 from app.assistant.schemas import AssistantConfig, ChatRequest
 from app.auth.dependencies import DbSession, require_roles
@@ -26,7 +27,11 @@ Customer = Annotated[User, Depends(require_roles(UserRole.CUSTOMER))]
 
 
 def get_language_model(settings: SettingsDep) -> LanguageModel:
-    model = get_model(settings)
+    try:
+        model = get_model(settings)
+    except ModelError as exc:
+        logger.warning("No assistant: %s", exc)
+        model = None
     if model is None:
         raise NotFoundError("The assistant is turned off")
     return model
@@ -51,7 +56,7 @@ def assistant_config(
     return AssistantConfig(enabled=model is not None)
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[LimitsChat])
 def chat(
     data: ChatRequest,
     user: Customer,

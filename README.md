@@ -276,6 +276,26 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
   demo over the local network, set it to the address the other computers open,
   e.g. `APP_URL=http://192.168.1.23:8000`.
 
+## The ordering assistant
+
+The "AI" tab (`app/assistant`) is off until `ASSISTANT_PROVIDER` in `.env` says where the
+answers come from:
+
+- `claude_api`: the Claude API. Works in Docker and on a server. Put a key from
+  https://platform.claude.com in `ASSISTANT_API_KEY`, then start the app again
+  (`docker compose up -d`). Never commit the key. Every message costs its owner money, so
+  set a spending limit there too. One account can send 60 messages an hour
+  (`ASSISTANT_HOURLY_LIMIT`; counted in Redis, so there is no limit without it).
+- `claude_cli`: the `claude` command signed in on your own computer. Only without Docker,
+  for trying it yourself.
+
+With an empty or missing key the tab says that it is not connected yet. When a key is
+wrong or has no credit, the assistant says it cannot answer, and
+`docker compose logs app | grep -i assistant` says why.
+
+`uv run python -m scripts.assistant_eval --provider claude_api` asks the real model about
+100 questions, checks the answers and shows the tokens used (this costs money too).
+
 ## Payments
 
 The pay button goes through the backend's payments module (`app/payments`).

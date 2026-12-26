@@ -186,7 +186,10 @@ export async function assistantEnabled() {
 // 回答是一行一個 JSON：{type:'say', text, lang} 好幾次（目前說到哪裡），最後 {type:'reply', reply} 或 {type:'error', reason}
 // signal：不等了（對方又說了別的），後端也會停下來
 export async function assistantChat(body, onSay, signal) {
-  const res = await request('POST', '/assistant/chat', { json: body, signal });
+  const res = await request('POST', '/assistant/chat', { json: body, signal }).catch((err) => {
+    // 這個帳號這一小時問太多次了
+    throw err.status === 429 ? problem('chat.err_limit', { n: Math.max(1, Math.ceil(err.retryAfter / 60)) }) : err;
+  });
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
   for (;;) {
