@@ -2,6 +2,7 @@
 # FastAPI 會用這些 class 自動檢查收到的資料，也會用它們產生 /docs 文件。
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -39,6 +40,24 @@ class PaymentCreated(BaseModel):
     # 建立付款後回傳給前端的內容：付款資料，加上要把使用者導去的付款頁網址
     payment: PaymentRead
     checkout_url: str
+
+
+class StripeCheckout(BaseModel):
+    # 站內付款頁（前端 #card-…）要的資料
+    payment: PaymentRead
+    publishable_key: str
+
+
+class StripePay(BaseModel):
+    # Stripe.js 給的一次性代號，代表顧客剛填的卡（不是卡號）。做完 3D 驗證再來時不用帶
+    confirmation_token: str | None = Field(default=None, pattern=r"^ctoken_\w{1,100}$")
+
+
+class StripePayResult(BaseModel):
+    # paid：付好了；declined：卡被拒絕，可以換一張；action：要顧客做 3D 驗證；
+    # card：還沒有卡（例如 3D 驗證沒過）；closed：這筆不能再付了（過期、訂單取消）
+    result: Literal["paid", "declined", "action", "card", "closed"]
+    client_secret: str | None = None  # 只有 action 才有
 
 
 class CallbackPayload(BaseModel):

@@ -30,13 +30,15 @@ from app.payments.provider import (
     PaymentProviderError,
 )
 from app.payments.registry import PaymentProviders
-from app.payments.schemas import CallbackPayload
+from app.payments.schemas import CallbackPayload, StripePayResult
 from app.payments.states import (
     ECPAY_METHODS,
+    STRIPE_METHODS,
     PaymentMethod,
     PaymentStatus,
     can_transition,
 )
+from app.payments.stripe import TOO_SMALL, CardDeclinedError, Intent, StripeProvider
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +50,14 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _overdue(payment: Payment) -> bool:
+    return payment.status == PaymentStatus.PENDING and _now() >= payment.expires_at
+
+
 def _expire_if_overdue(payment: Payment) -> bool:
-    # 如果是待付款、而且已經超過期限，就改成 EXPIRED。有改的話回傳 True
-    if payment.status == PaymentStatus.PENDING and _now() >= payment.expires_at:
+    # 如果是待付款、而且已經超過期限，就改成 EXPIRED。有改的話回傳 True。
+    # Stripe 的不在這裡改：要先問 Stripe 扣款了沒，再把那邊的也作廢（_close_stripe）
+    if payment.method not in STRIPE_METHODS and _overdue(payment):
         payment.status = PaymentStatus.EXPIRED
         return True
     return False
@@ -72,6 +79,10 @@ def _checkout_url(
         logger.warning("Payment provider refused order %s: %s", payment.order_id, exc)
         payment.status = PaymentStatus.FAILED
         session.commit()
+        if exc.code == TOO_SMALL:
+            raise BadRequestError(
+                "This amount is too small to pay by card. Please pay another way."
+            ) from exc
         raise BadGatewayError(
             "The payment provider is not available right now"
         ) from exc
@@ -107,11 +118,7 @@ def _finish(session: Session, payment: Payment, success: bool) -> Payment:
 def _settle_ecpay(
     session: Session, provider: EcpayProvider, payment: Payment, result: EcpayResult
 ) -> Payment:
-    """把綠界說的結果記到付款上。payment 要先鎖住；result 的檢查碼要先驗過。
-
-    和 LINE Pay 不同，綠界說「付款成功」時錢已經扣了，所以這筆如果不能算數
-    （訂單取消了、已經過期、顧客改用別的方式付了），一定要把錢退回去。
-    """
+    """把綠界說的結果記到付款上。payment 要先鎖住；result 的檢查碼要先驗過。"""
     if result.amount != payment.amount:
         session.rollback()
         raise BadRequestError("Amount does not match")
@@ -121,7 +128,20 @@ def _settle_ecpay(
             payment.status = PaymentStatus.FAILED
         session.commit()
         return payment
+    return _settle_charged(session, provider, payment, result.ecpay_no)
 
+
+def _settle_charged(
+    session: Session,
+    provider: EcpayProvider | StripeProvider,
+    payment: Payment,
+    provider_ref: str,
+) -> Payment:
+    """金流商已經扣款了：記成付款成功。payment 要先鎖住。
+
+    和 LINE Pay 不同，這時錢已經扣了，所以這筆如果不能算數
+    （訂單取消了、已經過期、顧客改用別的方式付了），一定要把錢退回去。
+    """
     # 同一個結果會收到兩次（瀏覽器和綠界的伺服器各一次）：已經處理過就什麼都不做
     if payment.status in (PaymentStatus.PAID, PaymentStatus.REFUNDED) or (
         payment.refunded_at is not None
@@ -129,7 +149,7 @@ def _settle_ecpay(
         session.commit()
         return payment
 
-    payment.provider_ref = result.ecpay_no
+    payment.provider_ref = provider_ref
     if payment.status == PaymentStatus.PENDING:
         # 這裡刻意不看付款期限：錢已經收了，訂單也還在等，就算付款成功
         order = order_gateway.get_order_for_callback(session, payment.order_id)
@@ -152,6 +172,51 @@ def _settle_ecpay(
     return payment
 
 
+def _close_stripe(
+    session: Session,
+    provider: StripeProvider,
+    payment: Payment,
+    intent: Intent,
+    status: PaymentStatus,
+) -> None:
+    """一筆待付款的 Stripe 付款不能再付了：兩邊都作廢。payment 要先鎖住。
+
+    intent 要是剛問到的，而且還沒扣款。作廢失敗會丟 PaymentProviderError（什麼都不改）。
+    """
+    if not intent.cancelled:
+        provider.cancel(intent.id)
+    payment.status = status
+    session.commit()
+
+
+def _replace_stripe(
+    session: Session, provider: StripeProvider, payment: Payment, reuse: bool
+) -> bool:
+    """_replace_pending 的 Stripe 版：先問 Stripe 扣款了沒，再決定沿用或作廢。"""
+    try:
+        if payment.provider_ref is None:  # 還沒在 Stripe 開好就出錯了
+            payment.status = PaymentStatus.FAILED
+            session.commit()
+            return True
+        intent = provider.find(payment.provider_ref)
+        if intent.paid:
+            _settle_charged(session, provider, payment, intent.id)
+        elif reuse and not intent.cancelled and not _overdue(payment):
+            session.commit()  # 沒有改東西，只是放開鎖
+            return False
+        else:
+            _close_stripe(session, provider, payment, intent, PaymentStatus.FAILED)
+    except PaymentProviderError as exc:
+        logger.warning("Could not ask Stripe about %s: %s", payment.id, exc)
+        session.rollback()
+        raise BadGatewayError(
+            "The payment provider is not available right now"
+        ) from exc
+    if payment.status == PaymentStatus.PAID:
+        raise ConflictError("This order is already paid")
+    return True
+
+
 def _replace_pending(
     session: Session,
     providers: PaymentProviders,
@@ -164,6 +229,14 @@ def _replace_pending(
     """
     # 鎖住並重新讀取：別的請求可能剛好改了它
     session.refresh(payment, with_for_update=True)
+    if (
+        payment.status == PaymentStatus.PENDING
+        and payment.method in STRIPE_METHODS
+        and providers.stripe is not None
+    ):
+        return _replace_stripe(
+            session, providers.stripe, payment, reuse=payment.method == method
+        )
     if payment.status == PaymentStatus.PENDING and payment.method in ECPAY_METHODS:
         # 顧客可能已經在綠界付好了，只是我們沒收到結果（例如付完就關掉瀏覽器）。
         # 先問清楚，免得讓他付第二次。沒付的話一律換一筆新的：
@@ -370,6 +443,99 @@ def open_ecpay_checkout(session: Session, trade_no: str) -> tuple[Payment, bool]
     _expire_if_overdue(payment)
     session.commit()
     return payment, payment.status == PaymentStatus.PENDING
+
+
+def _stripe_payment(
+    session: Session, user: User, trade_no: str, for_update: bool = False
+) -> Payment:
+    """這個人自己的一筆 Stripe 付款。別人的、別種的都當作不存在。"""
+    payment = repo.get_by_trade_no(session, trade_no, for_update=for_update)
+    if payment is None or payment.method not in STRIPE_METHODS:
+        raise NotFoundError("Payment not found")
+    try:
+        order = order_gateway.get_order_for_user(session, user, payment.order_id)
+    except NotFoundError:
+        raise NotFoundError("Payment not found") from None
+    if order.user_id != user.id:
+        raise NotFoundError("Payment not found")
+    return payment
+
+
+def open_stripe_checkout(session: Session, user: User, trade_no: str) -> Payment:
+    """顧客打開站內付款頁（#card-…）。"""
+    return _stripe_payment(session, user, trade_no)
+
+
+def pay_stripe(
+    session: Session,
+    user: User,
+    provider: StripeProvider,
+    trade_no: str,
+    token: str | None,
+) -> StripePayResult:
+    """顧客按下付款，或做完 3D 驗證：授權 → 確認訂單還能付 → 請款。
+
+    走到哪一步一律問 Stripe，不相信瀏覽器說的，所以重送、重新整理都不會扣兩次。
+    """
+    payment = _stripe_payment(session, user, trade_no, for_update=True)
+    if payment.status != PaymentStatus.PENDING or payment.provider_ref is None:
+        session.commit()
+        paid = payment.status == PaymentStatus.PAID
+        return StripePayResult(result="paid" if paid else "closed")
+
+    try:
+        intent = provider.find(payment.provider_ref)
+        if not intent.paid:
+            # 鎖住訂單直到存檔，扣款的同時訂單才不會被取消
+            order = order_gateway.get_order_for_callback(session, payment.order_id)
+            order_open = order is not None and order.status == OrderStatus.CONFIRMING
+            if not order_open or _overdue(payment) or intent.cancelled:
+                status = PaymentStatus.EXPIRED if order_open else PaymentStatus.FAILED
+                _close_stripe(session, provider, payment, intent, status)
+                return StripePayResult(result="closed")
+            if token and (intent.needs_card or intent.needs_customer):
+                intent = provider.authorize(intent.id, token)
+            if intent.authorized:
+                if intent.amount != payment.amount:
+                    raise PaymentProviderError("Stripe holds a different amount")
+                intent = provider.capture(intent.id)
+        if intent.paid:
+            _settle_charged(session, provider, payment, intent.id)
+            paid = payment.status == PaymentStatus.PAID
+            return StripePayResult(result="paid" if paid else "closed")
+    except CardDeclinedError as exc:
+        # 付款維持待付款，可以換一張卡
+        logger.info("Card declined for payment %s: %s", payment.id, exc)
+        session.rollback()
+        return StripePayResult(result="declined")
+    except PaymentProviderError as exc:
+        logger.warning("Stripe payment %s did not finish: %s", payment.id, exc)
+        session.rollback()
+        raise BadGatewayError(
+            "The payment provider is not available right now"
+        ) from exc
+    session.commit()  # 沒有改東西，只是放開鎖
+    if intent.needs_customer:
+        return StripePayResult(result="action", client_secret=intent.client_secret)
+    return StripePayResult(result="card")
+
+
+def ask_stripe(session: Session, provider: StripeProvider, trade_no: str) -> None:
+    """取消沒付款的訂單之前（app/orders/unpaid.py）：扣款了就記成付款成功，沒有就作廢。
+    問不到會丟 PaymentProviderError。"""
+    payment = repo.get_by_trade_no(session, trade_no, for_update=True)
+    if payment is None or payment.status != PaymentStatus.PENDING:
+        session.commit()
+        return
+    if payment.provider_ref is None:
+        payment.status = PaymentStatus.EXPIRED
+        session.commit()
+        return
+    intent = provider.find(payment.provider_ref)
+    if intent.paid:
+        _settle_charged(session, provider, payment, intent.id)
+    else:
+        _close_stripe(session, provider, payment, intent, PaymentStatus.EXPIRED)
 
 
 def cancel_checkout(session: Session, trade_no: str) -> Payment:

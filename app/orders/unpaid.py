@@ -17,6 +17,7 @@ from app.payments import repo as payments_repo
 from app.payments import service as payments_service
 from app.payments.ecpay import EcpayProvider
 from app.payments.provider import PaymentProviderError
+from app.payments.stripe import StripeProvider
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,7 @@ def cancel_unpaid(
     ecpay: EcpayProvider | None = None,
     now: datetime | None = None,
     batch: int = 100,
+    stripe: StripeProvider | None = None,
 ) -> int:
     """Cancels the unpaid orders and says how many. They never reach the vendor's board,
     but do count as orders waiting there."""
@@ -40,6 +42,8 @@ def cancel_unpaid(
     while ids := repo.unpaid_ids(session, cutoff, now, after=last_id, limit=batch):
         last_id = ids[-1]
         unsure = _ask_ecpay(session, ecpay, ids) if ecpay else set()
+        if stripe:
+            unsure |= _ask_stripe(session, stripe, ids)
         sure = [order_id for order_id in ids if order_id not in unsure]
         orders = repo.lock_unpaid(session, cutoff, now, sure)
         for order in orders:
@@ -66,5 +70,23 @@ def _ask_ecpay(
         except (PaymentProviderError, AppError) as exc:
             session.rollback()
             logger.warning("Order %s stays, ECPay did not say: %s", order_id, exc)
+            unsure.add(order_id)
+    return unsure
+
+
+def _ask_stripe(
+    session: Session, stripe: StripeProvider, order_ids: Sequence[int]
+) -> set[int]:
+    """The same for Stripe. We charge the card ourselves, so this only finds money when
+    Stripe's answer to that got lost. Payments nobody finished are closed there too."""
+    unanswered = payments_repo.unanswered_stripe(session, order_ids)
+    session.commit()
+    unsure = set()
+    for order_id, trade_no in unanswered:
+        try:
+            payments_service.ask_stripe(session, stripe, trade_no)
+        except (PaymentProviderError, AppError) as exc:
+            session.rollback()
+            logger.warning("Order %s stays, Stripe did not say: %s", order_id, exc)
             unsure.add(order_id)
     return unsure

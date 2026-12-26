@@ -21,8 +21,12 @@ from app.payments.schemas import (
     PaymentCreate,
     PaymentCreated,
     PaymentRead,
+    StripeCheckout,
+    StripePay,
+    StripePayResult,
 )
 from app.payments.states import PaymentStatus
+from app.payments.stripe import StripeProvider
 
 # prefix：這個檔案裡所有網址前面都會自動加上 /payments
 # （main.py 掛上來時還會再加 /api，所以完整網址是 /api/payments/...）
@@ -67,19 +71,29 @@ def get_ecpay_provider(request: Request, settings: SettingsDep) -> EcpayProvider
     )
 
 
+def get_stripe_provider(settings: SettingsDep) -> StripeProvider:
+    return StripeProvider(settings.stripe_secret_key.get_secret_value())
+
+
 MockProviderDep = Annotated[MockProvider, Depends(get_mock_provider)]
 LinePayDep = Annotated[LinePayProvider, Depends(get_linepay_provider)]
 EcpayDep = Annotated[EcpayProvider, Depends(get_ecpay_provider)]
+StripeDep = Annotated[StripeProvider, Depends(get_stripe_provider)]
 
 
 def get_providers(
-    settings: SettingsDep, mock: MockProviderDep, linepay: LinePayDep, ecpay: EcpayDep
+    settings: SettingsDep,
+    mock: MockProviderDep,
+    linepay: LinePayDep,
+    ecpay: EcpayDep,
+    stripe: StripeDep,
 ) -> PaymentProviders:
     # .env 有填金鑰的才算數（填了金鑰但沒開放的，舊訂單還是能退款）
     return PaymentProviders(
         mock=mock,
         linepay=linepay if settings.linepay_channel_id else None,
         ecpay=ecpay if settings.ecpay_merchant_id else None,
+        stripe=stripe if settings.stripe_secret_key.get_secret_value() else None,
     )
 
 
@@ -112,6 +126,11 @@ def require_linepay(settings: SettingsDep) -> None:
 
 def require_ecpay(settings: SettingsDep) -> None:
     if "ecpay" not in settings.providers:
+        raise NotFoundError("Not found")
+
+
+def require_stripe(settings: SettingsDep) -> None:
+    if "stripe" not in settings.providers:
         raise NotFoundError("Not found")
 
 
@@ -250,6 +269,44 @@ def ecpay_notify(
     """綠界的伺服器通知付款結果。要回「1|OK」，不然它會一直重送。"""
     service.handle_ecpay_result(session, provider, body)
     return PlainTextResponse("1|OK")
+
+
+# ---------- Stripe（信用卡、Apple Pay）：在我們自己的頁面上付款 ----------
+# 不會離開我們的網站，所以和一般 API 一樣要登入，而且只有下單的本人能用。
+
+
+@router.get(
+    "/stripe/{trade_no}",
+    response_model=StripeCheckout,
+    dependencies=[Depends(require_stripe)],
+)
+def stripe_checkout(
+    trade_no: str, session: SafeSession, user: CurrentUser, settings: SettingsDep
+) -> StripeCheckout:
+    """站內付款頁要的資料。"""
+    payment = service.open_stripe_checkout(session, user, trade_no)
+    return StripeCheckout(
+        payment=PaymentRead.model_validate(payment),
+        publishable_key=settings.stripe_publishable_key,
+    )
+
+
+@router.post(
+    "/stripe/{trade_no}/pay",
+    response_model=StripePayResult,
+    dependencies=[Depends(require_stripe)],
+)
+def stripe_pay(
+    trade_no: str,
+    data: StripePay,
+    session: SafeSession,
+    user: CurrentUser,
+    provider: StripeDep,
+) -> StripePayResult:
+    """付款；需要 3D 驗證的話，驗證完再呼叫一次。"""
+    return service.pay_stripe(
+        session, user, provider, trade_no, data.confirmation_token
+    )
 
 
 @router.post("/callback", dependencies=[Depends(require_mock_provider)])

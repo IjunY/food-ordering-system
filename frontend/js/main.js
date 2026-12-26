@@ -6,6 +6,7 @@ import { resetMockDb, login } from './mock/api.js';
 import * as P from './pages/customer.js';
 import * as A from './pages/admin.js';
 import * as G from './pages/group.js';
+import { cardPage } from './pages/card.js';
 import { petPage } from './pages/pet.js';
 import { chatPage, startPage, backFromPayment } from './pages/chat.js';
 import './tour.js'; // 使用教學：登入後第一次使用時帶一遍
@@ -23,6 +24,7 @@ addRoute('item-:rid-:iid', P.itemPage);                   // C04
 addRoute('cart', P.cartPage);                               // C05
 // 從 AI 點餐去付款的，付完（或沒付成）回到對話
 addRoute('pay-:oid', backFromPayment(P.payPage, false));    // C06
+addRoute('card-:no', cardPage);                              // 站內付款（Stripe）
 addRoute('paid-:oid', backFromPayment(P.paidPage, true));   // C07
 addRoute('order-:oid', P.orderStatusPage);                 // C08 / C09
 addRoute('orders', P.ordersPage);                           // C10

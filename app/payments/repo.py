@@ -7,7 +7,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.payments.models import Payment
-from app.payments.states import ECPAY_METHODS, PaymentMethod, PaymentStatus
+from app.payments.states import (
+    ECPAY_METHODS,
+    STRIPE_METHODS,
+    PaymentMethod,
+    PaymentStatus,
+)
 
 # 「進行中或已付款」的狀態，對應 models.py 裡那個部分唯一索引
 ACTIVE_STATUSES = (PaymentStatus.PENDING, PaymentStatus.PAID)
@@ -94,6 +99,18 @@ def unanswered_ecpay(
             Payment.refunded_at.is_(None),
         )
         .order_by(Payment.id)
+    )
+    return [(order_id, trade_no) for order_id, trade_no in session.execute(query)]
+
+
+def unanswered_stripe(
+    session: Session, order_ids: Iterable[int]
+) -> list[tuple[int, str]]:
+    """這些訂單裡，還開著的 Stripe 付款：（訂單編號, 交易編號）。"""
+    query = select(Payment.order_id, Payment.trade_no).where(
+        Payment.order_id.in_(order_ids),
+        Payment.method.in_(STRIPE_METHODS),
+        Payment.status == PaymentStatus.PENDING,
     )
     return [(order_id, trade_no) for order_id, trade_no in session.execute(query)]
 

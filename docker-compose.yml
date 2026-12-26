@@ -119,7 +119,9 @@ services:
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
       PAYMENT_EXPIRE_MINUTES: ${PAYMENT_EXPIRE_MINUTES:-15}
       # mock (the backend's own checkout page), linepay (LINE Pay sandbox), ecpay (ECPay test
-      # environment: credit card, Apple Pay) or linepay,ecpay. Each needs its keys below
+      # environment: credit card, Apple Pay), stripe (Stripe test
+      # environment: the same two without leaving the site), or several: linepay,stripe.
+      # Each needs its keys below
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
       PAYMENT_LINEPAY_CHANNEL_ID: ${PAYMENT_LINEPAY_CHANNEL_ID:-}
       PAYMENT_LINEPAY_CHANNEL_SECRET: ${PAYMENT_LINEPAY_CHANNEL_SECRET:-}
@@ -131,6 +133,8 @@ services:
       ASSISTANT_API_KEY: ${ASSISTANT_API_KEY:-}
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
       ASSISTANT_HOURLY_LIMIT: ${ASSISTANT_HOURLY_LIMIT:-60}
+      PAYMENT_STRIPE_PUBLISHABLE_KEY: ${PAYMENT_STRIPE_PUBLISHABLE_KEY:-}
+      PAYMENT_STRIPE_SECRET_KEY: ${PAYMENT_STRIPE_SECRET_KEY:-}
       # Links in emails point here (set it to the LAN address for a demo on other computers)
       APP_URL: ${APP_URL:-http://localhost:8000}
       # Email (sign-up codes, "forgot password" links); without MAIL_SMTP_HOST and
