@@ -3,7 +3,7 @@
 // 一學期（16 週）剛好養大。長大後住進花園，再養下一隻。
 import { api } from './api.js';
 import { t } from './i18n.js';
-import { inPractice, session } from './store.js';
+import { session } from './store.js';
 
 // 長到幾 % 變成寶寶、少年、成年
 export const STEPS = [20, 50, 80];
@@ -57,8 +57,6 @@ export function feedOf(lines) {
   return sum;
 }
 export const feedText = (feed) => Object.entries(feed).map(([k, n]) => t(`pet.portions.${k}`, { n })).join(t('pet.and'));
-// 練習單不會有飼料，教學時不要承諾
-export const givesFood = () => !inPractice();
 
 // ---------- 動畫 ----------
 export const EAT = 17; // 吃一口的長度（格）：張嘴等東西飛過來、咬三口、開心

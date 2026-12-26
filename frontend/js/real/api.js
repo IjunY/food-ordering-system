@@ -404,7 +404,7 @@ async function plainly(work) {
 export async function createOrder({ items, pickup_type = 'asap', pickup_time = null, key }) {
   const lines = items.map((l) => {
     const item_id = Number(l.menu_item_id);
-    // 練習模式留下的品項（編號不是數字）不在資料庫裡
+    // 假資料的品項（編號不是數字）不在資料庫裡
     if (!Number.isInteger(item_id)) throw new Error(en() ? 'This item is no longer on the menu. Please add it again.' : '這個品項已經不在菜單上，請重新加入購物車');
     return { item_id, quantity: l.qty, option_ids: l.option_ids || [], note: String(l.note || '').slice(0, 60) };
   });

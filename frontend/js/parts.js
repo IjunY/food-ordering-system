@@ -10,7 +10,7 @@ import { PH, PW } from './pixel/panda.js';
 import { SH, SW } from './pixel/places.js';
 import { SCENES } from './pixel/scenes.js';
 import { awningUrl } from './pixel/paint.js';
-import { FOODS, feedOf, feedText, givesFood, petHome, petName } from './pet.js';
+import { FOODS, feedOf, feedText, petHome, petName } from './pet.js';
 
 export { icon };
 
@@ -142,7 +142,7 @@ export function passCard(o) {
 }
 // 「取餐後，竹竹會得到 2 份飯」。items：[{ food, unit_price, qty }]
 export function gift(items, done = false) {
-  if (!items.length || !petHome() || !givesFood()) return '';
+  if (!items.length || !petHome()) return '';
   const feed = feedOf(items);
   return `<div class="gift"><span class="slot">${icon(FOODS[Object.keys(feed)[0]], 36)}</span><p>${esc(t(done ? 'pet.gift_done' : 'pet.gift', { name: petName(), feed: feedText(feed) }))}</p></div>`;
 }

@@ -532,8 +532,6 @@ body:has(#chat-under) #toast { bottom: calc(150px + env(safe-area-inset-bottom))
 
 #toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 30; translate: -50% 0; width: max-content; max-width: min(400px, calc(100vw - 48px)); background: var(--ink); color: #fff; padding: 12px 16px; font-size: 15px; font-weight: 600; --lh: 1.45; text-wrap: pretty; box-shadow: 0 0 0 3px #fff; visibility: hidden; }
 #toast.is-shown { visibility: visible; }
-/* 教學的說明框也常在下面，這時提示改到上面 */
-body:has(.tour-card) #toast { bottom: auto; top: 14px; }
 
 .skel-rows { display: grid; align-content: start; gap: 21px; width: 100%; max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: 24px 22px; background: var(--grass) var(--tuft, none); }
 .skel { height: 78px; background: #FFFFFF8C; }
@@ -541,30 +539,6 @@ body:has(.tour-card) #toast { bottom: auto; top: 14px; }
 .state { display: grid; justify-items: start; gap: 14px; margin: 60px 22px 0; padding: 18px 17px 20px; background: var(--paper); box-shadow: var(--edge); }
 .state__title { font-weight: 700; font-size: 18px; }
 .state--loading { max-width: 436px; margin-inline: auto; }
-
-/* ---------- 使用教學（js/tour.js） ---------- */
-#tour-root { position: relative; z-index: 15; }
-.tour-hole { position: fixed; z-index: 15; box-shadow: 0 0 0 3px var(--ink), 0 0 0 9px var(--sun), 0 0 0 12px var(--ink), 0 0 0 9999px #17242E8C; pointer-events: none; }
-.tour-dim { position: fixed; inset: 0; z-index: 15; background: #17242E8C; pointer-events: none; }
-.tour-dim--block { pointer-events: auto; }
-.tour-card { position: fixed; z-index: 16; display: grid; gap: 9px; max-height: calc(100dvh - 32px); overflow: auto; padding: 15px 16px 16px; background: var(--paper); box-shadow: var(--edge); }
-.tour-card--center { left: 50%; top: 50%; width: min(380px, calc(100vw - 40px)); padding: 20px 18px; transform: translate(-50%, -50%); }
-.tour-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
-.tour-card__n { color: var(--soft); font-variant-numeric: tabular-nums; }
-.tour-card__tag { padding: 1px 8px; background: var(--room); font-weight: 700; }
-.tour-card h2 { font: 400 24px var(--pix); -webkit-font-smoothing: none; --lh: 1.25; }
-.tour-card h2:focus { outline: none; }
-.tour-card p { font-size: 15px; text-wrap: pretty; }
-.tour-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 3px; padding: 0 3px 3px 0; }
-.tour-card__foot .btn { min-height: 46px; min-width: 88px; }
-.tour-card__do { font-size: 14px; font-weight: 700; }
-.btn--text, .btn--text:hover:not(:disabled) { min-width: 0 !important; padding: 0; background: none; box-shadow: none; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-.btn--text:active:not(:disabled) { box-shadow: none; padding: 0; }
-.btn--text:hover { text-decoration-thickness: 3px; }
-.tour-off { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 16; translate: -50% 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px 18px; width: min(440px, calc(100vw - 32px)); padding: 13px 16px 16px; background: var(--paper); box-shadow: var(--edge); font-size: 15px; font-weight: 600; }
-.tour-off > span { flex: 1 0 100%; }
-/* 教學時頁面底下多留一點空間，最後面的東西才不會被說明卡蓋住 */
-.touring .main { padding-bottom: 180px; }
 
 /* ---------- 很窄的手機、關掉動畫 ---------- */
 @media (max-width: 389px) { .buy .step button { width: 32px; } .buy .step output { min-width: 24px; } }

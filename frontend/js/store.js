@@ -26,21 +26,6 @@ export const session = {
   clear: () => remove('session'),
 };
 
-// 使用教學（js/tour.js）。進行中的教學：{ role, uid, i: 第幾步, path: 上一次停在哪頁, oid: 店家練習單 }
-// 教學進行中＝練習模式：訂單相關的 API 一律走假資料，不會真的下單或改到真的訂單（見 api.js）
-export const tourState = {
-  get: () => read('tour', null),
-  set: (s) => write('tour', s),
-  clear: () => remove('tour'),
-};
-export const inPractice = () => !!tourState.get();
-// 看完（或略過）教學的帳號：每台瀏覽器各記一份
-const doneKey = (user) => `tour_done:${user.role}:${user.student_id ?? user.id}`;
-export const tourDone = {
-  has: (user) => !!read(doneKey(user), false),
-  set: (user) => write(doneKey(user), true),
-};
-
 // 各身分的起始頁：管理員只管平台，不進店家頁。顧客的 start 會轉到 AI 點餐，沒有 AI 就到攤位頁（pages/chat.js）
 export const homeOf = (role) => ({ customer: 'start', staff: 'admin-orders', admin: 'admin-platform' }[role] || 'login');
 
@@ -89,6 +74,12 @@ export const cart = {
     return g.sent.key;
   },
 };
+// 以前有使用教學，做到一半的裝置購物車裡是練習用的餐點，送不出去：清掉一次
+export function dropOldTour() {
+  if (!read('tour', null)) return;
+  remove('tour');
+  cart.clear();
+}
 // 傳整台購物車（{ stores }）或某一家的那一組（{ items }）都可以
 const linesOf = (c) => c?.items ?? c?.stores?.flatMap((s) => s.items) ?? [];
 export const cartCount = (c) => linesOf(c).reduce((s, i) => s + i.qty, 0);

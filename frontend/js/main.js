@@ -1,5 +1,5 @@
 import { addRoute, render, setGuard, startEvents } from './router.js';
-import { session, cart, homeOf } from './store.js';
+import { session, cart, homeOf, dropOldTour } from './store.js';
 import { setLang, getLang } from './i18n.js';
 import { USE_MOCK } from './api.js';
 import { resetMockDb, login } from './mock/api.js';
@@ -9,7 +9,6 @@ import * as G from './pages/group.js';
 import { cardPage } from './pages/card.js';
 import { petPage } from './pages/pet.js';
 import { chatPage, startPage, backFromPayment } from './pages/chat.js';
-import './tour.js'; // 使用教學：登入後第一次使用時帶一遍
 
 // 路由表：畫面編號對應 Figma
 addRoute('login', P.loginPage, { public: true });           // C01
@@ -67,6 +66,7 @@ async function applyDemoParams() {
 }
 
 await applyDemoParams();
+dropOldTour();
 setLang(getLang());
 startEvents();
 render();

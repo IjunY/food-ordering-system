@@ -1,7 +1,6 @@
 // 假後端：照 Figma 封面的 API 總表實作，資料存在瀏覽器 localStorage（同一台電腦的分頁共用，
 // 所以顧客分頁下的單會出現在店家分頁的接單看板）。
-// 有真後端時只在使用教學（練習模式）用到：練習點餐、練習接單都走這裡，不會送到資料庫。
-// 沒有真後端時（直接開檔案、claude.ai 上的示範頁）全部畫面都用這裡的資料。
+// 只在沒有真後端時用（直接開檔案、claude.ai 上的示範頁），那時全部畫面都用這裡的資料。
 import { kindsOf } from '../taste.js';
 import { getLang } from '../i18n.js';
 import { session } from '../store.js';
@@ -258,30 +257,7 @@ export async function pay(order_id, method) {
 }
 
 // ======================= 店家端 =======================
-// 真後端的店家帳號在練習接單時，自己的店不在假資料裡：借用第一家（牛肉先生）的菜單出練習單
-const myRestaurantId = () => {
-  const rid = me().restaurant_id ?? fail('No restaurant');
-  return db().restaurants.some((r) => r.id === rid) ? rid : SEED_RESTAURANTS[0].id;
-};
-
-// 店家教學用的練習單：直接放進自己店的「新訂單」，不會自己往下走（auto: false）
-export async function addPracticeOrder() {
-  const d = db();
-  const rid = myRestaurantId();
-  const item = d.menus[rid].items.find((i) => i.is_available && !i.is_sold_out) ?? d.menus[rid].items[0];
-  const now = iso();
-  const o = {
-    id: 'o' + Date.now(), pickup_number: 'A' + String(d.seq++).padStart(3, '0'), restaurant_id: rid, user_id: 'practice',
-    status: 'paid', payment_method: 'line_pay', payment_status: 'paid', payment_confirmed: true,
-    items: [{ menu_item_id: item.id, name: item.name, qty: 1, unit_price: item.price, subtotal: item.price, option_ids: [], options_label: null, note: '' }],
-    total: item.price, note: { zh: '教學練習單', en: 'Practice order' },
-    pickup_type: 'asap', pickup_time: null, created_at: now, estimated_ready_at: iso(new Date(Date.now() + 10 * 60000)),
-    status_history: [{ status: 'paid', at: now }], auto: false, confirmed_at: now,
-  };
-  d.orders.push(o);
-  save(d);
-  return { id: o.id, pickup_number: o.pickup_number };
-}
+const myRestaurantId = () => me().restaurant_id ?? fail('No restaurant');
 
 export async function adminListOrders() {
   await sleep(60);
