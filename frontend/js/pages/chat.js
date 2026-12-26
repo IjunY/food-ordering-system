@@ -1,7 +1,7 @@
 // AI 點餐：一段對話，從想吃什麼、放進購物車、送出、取餐時付或線上付，到團購，都可以用說的。
 //
-// AI（後端 app/assistant）只會提案：改購物車、列餐點、秀訂單、改自己在團購點的。送出訂單、付款、取消、
-// 加入別人的團，都要對方先點頭（confirm.js）；打字、點按鈕、用說的（talk.js）走同一條路，就是這裡的 respond。
+// AI（後端 app/assistant）要做什麼，後端檢查過，由這裡照著做：改購物車、列餐點、秀訂單、改自己在團購點的，
+// 還有對方說清楚了的取消、加入、退出。送出訂單和付款一定要對方自己點頭（confirm.js）；打字、點按鈕、用說的（talk.js）走同一條路，就是這裡的 respond。
 // 購物車跟其他頁是同一台，在哪一頁改都一樣。對話存在哪裡、用什麼語言見 chat.js，卡片的樣子見 chatcards.js。
 import { api } from '../api.js';
 import { t, getLang, inLang, loadPhrases } from '../i18n.js';
@@ -17,7 +17,7 @@ import { canTalk, talking, readsAll, startTalking, doInstead, talkBar, tell } fr
 import { doubts, meansAll } from '../yesno.js';
 import { chat, load, save, push, say, drop, seen, stageOf, stillMine, appLang, inChat, followTongue, errorText, orderOf, keepOrder, freshOrder, loadFor } from '../chat.js';
 import { logHtml } from '../chatcards.js';
-import { attach, openAsks, shortOf, meaningOf, settle, changedSince, forgetReadOut, cancelText } from '../confirm.js';
+import { attach, cardsFor, clearly, openAsks, shortOf, meaningOf, settle, changedSince, forgetReadOut, cancelText } from '../confirm.js';
 import { knownGroup, keepGroup, loadGroup, loadMine, myself, moving, enter, pickupNo } from '../groupchat.js';
 import { sameIds, newLineId, checkoutOf, addOrderToCart } from './customer.js';
 import { inviteLink } from './group.js';
@@ -174,6 +174,8 @@ async function ask({ said = [], spoken = false, asks = [], onText = null } = {})
     .map((m) => ({ role: m.role, text: [m.text, m.tail].filter(Boolean).join('\n').slice(0, 2000), items: (m.items ?? []).map((i) => Number(i.id)), groups: m.groups ?? [] }));
   const lines = cart.get().stores.flatMap((g) => g.items);
   const question = chat.messages.at(-1);
+  const words = question.text; // 對方自己的話。下面可能換成 AI 改過的字，那個不能拿來決定要做什麼
+  const before = chat.messages.at(-2);
   const reply_ = push({ role: 'assistant', text: '', pending: true, brief });
   const stop = new AbortController();
   asking = stop;
@@ -202,7 +204,7 @@ async function ask({ said = [], spoken = false, asks = [], onText = null } = {})
     if (reply.heard) question.text = reply.heard; // 聽錯的字，AI 看前後文改回來了
     chat.tongue = reply.lang ?? chat.tongue;
     await loadPhrases(chat.tongue);
-    parts = await take(reply, reply_, { q, asks, unsure: spoken && said.some((s) => doubts(s.text)) });
+    parts = await take(reply, reply_, { q, asks, words, before, unsure: spoken && said.some((s) => doubts(s.text)) });
   } catch (err) {
     if (stop.signal.aborted) { // 對方又說了別的：這句留著沒回，跟下一句一起回答
       drop(reply_);
@@ -225,13 +227,19 @@ async function ask({ said = [], spoken = false, asks = [], onText = null } = {})
 }
 
 // AI 回答了：照著做，把卡片和接著要問的放進 m 這則訊息
-async function take(reply, m, { q, asks, unsure }) {
+async function take(reply, m, { q, asks, words, before, unsure }) {
   Object.assign(m, { text: reply.say, lang: appLang(), tongue: chat.tongue });
-  // 換個說法、換個語言的「好」或「不要」：AI 聽懂了。聽起來有點猶豫的就再問一次
-  if (reply.answer && q && !(reply.answer === 'yes' && (unsure || changedSince(q) && talking()))) {
+  // 換個說法的「不要」：AI 聽懂了就好，反正只是先不做
+  if (reply.answer === 'no' && q) {
     delete m.pending;
     if (!reply.say) drop(m);
-    return [...partsOf(m), ...partsOf(await settle(q, reply.answer, asks.slice(1)))];
+    return [...partsOf(m), ...partsOf(await settle(q, 'no', asks.slice(1)))];
+  }
+  // AI 覺得他答應了，但我們自己聽不出來：不算數，請他按按鈕或說「好」
+  if (reply.answer && q) {
+    Object.assign(m, { text: inChat(() => t('ask.plainly')), tongue: appLang(), ...cardsFor(q) });
+    await loadFor([m, { asks }]).catch(console.error);
+    return partsOf(attach(m, asks));
   }
   await applyCart(reply);
   const { code, error, note } = await applyGroup(reply.group);
@@ -265,9 +273,16 @@ async function take(reply, m, { q, asks, unsure }) {
   await Promise.all([loadFor([m, { asks }]).catch(console.error), ...m.orders.map((id) => freshOrder(id).catch(console.error))]);
   // 剛剛說了是誰的團、問要不要加入，他回了一個名字：就是用這個名字加入。用說的可能聽錯字，還是問一次
   const [now] = next;
-  if (now?.kind === 'join' && now.name && q?.kind === 'join' && !q.name && q.code === now.code && !talking()) {
+  if (now?.kind === 'join' && now.name && words.includes(now.name) && q?.kind === 'join' && !q.name && q.code === now.code && !talking()) {
     drop(m);
     return partsOf(await settle({ ...now, dishes: now.dishes.length ? now.dishes : q.dishes }, 'yes'));
+  }
+  // 不用付錢、他自己也說清楚了：直接做，下面那則說結果
+  if (next.length === 1 && !unsure && await clearly(now, words, before)) {
+    Object.assign(m, { orders: [], groups: [] });
+    delete m.pending;
+    if (!m.text) drop(m);
+    return [...partsOf(m), ...partsOf(await settle(now, 'yes'))];
   }
   // 沒回答剛剛那一題：只是問了別的，就再問一次；AI 接著問別的、列了東西讓人挑，或改了什麼，就不算數了
   const moved = error || next.length || reply.cart.length || reply.checkout.length || reply.group || /[?？]/.test(reply.say) || m.items.length || m.stalls.length || m.chips.length;
