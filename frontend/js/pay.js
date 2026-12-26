@@ -1,6 +1,6 @@
 // AI 點餐的付款：有哪些方式、卡片上怎麼選、付這張訂單。原本的付款頁在 pages/customer.js
 //
-// method 是後端的付款方式（line_pay、stripe…）；way 是對話裡的說法：指名的那一種（line_pay、credit_card…），
+// method 是後端的付款方式（line_pay、stripe…）；way 是對話裡的說法：指名的那一種（line_pay、apple_pay），
 // 或只說了 online（那就用上次付的那種）
 import { api } from './api.js';
 import { t, problem } from './i18n.js';
@@ -12,8 +12,8 @@ let online = []; // 現在開放的線上付款。沒接金流的時候只有 mo
 export async function loadPayMethods() {
   if (!online.length) online = (await api.listPaymentMethods()).map((m) => m.method);
 }
-// 說刷卡或 Apple Pay，就是用 Stripe 付
-const AT_STRIPE = { credit_card: 'stripe', apple_pay: 'stripe_apple' };
+// Apple Pay 是用 Stripe 付
+const AT_STRIPE = { apple_pay: 'stripe_apple' };
 const onlineFor = (way) => [way, AT_STRIPE[way]].find((m) => online.includes(m));
 export const canPayOnline = () => online.length > 0;
 // 這樣付可不可以。測試用的付款頁代替每一種線上付款

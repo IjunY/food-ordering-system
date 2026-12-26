@@ -110,7 +110,6 @@
  "order.err.cancel": "매장에서 이미 조리를 시작해 취소할 수 없어요.",
  "way.mock": "온라인 결제",
  "way.line_pay": "LINE Pay 결제",
- "way.stripe": "카드 결제",
  "way.stripe_apple": "Apple Pay 결제",
  "ask.plainly": "원하시면 \"네\"라고 말해 주세요.",
  "ask.of": "{name}: ",

@@ -1,8 +1,8 @@
-# Stripe（信用卡和 Apple Pay）：在我們自己的網站上付款，不跳轉。只接測試環境，不會真的扣款。
+# Stripe（只用它的 Apple Pay）：在我們自己的網站上付款，不跳轉。只接測試環境，不會真的扣款。
 #
 #   1. 建立付款時，先在 Stripe 開一筆 PaymentIntent（簡稱 intent，這時還沒有卡）
-#   2. 顧客在我們的頁面（前端 #card-…）填卡號。卡號欄位是 Stripe 的 iframe，卡號直接交給
-#      Stripe，我們只拿到一次性的代號（confirmation token），所以伺服器碰不到卡號
+#   2. 顧客在我們的頁面（前端 #card-…）按 Apple Pay。按鈕是 Stripe 的 iframe，
+#      我們只拿到一次性的代號（confirmation token），碰不到卡片資料
 #   3. 我們的伺服器用代號向銀行「授權」（把錢保留起來，還沒扣），
 #      銀行要求 3D 驗證時，請顧客在頁面上驗證完再繼續
 #   4. 確認訂單還在等付款，才「請款」（capture，真的扣款）
@@ -151,7 +151,7 @@ class StripeProvider:
         return self._intent("GET", intent_id)
 
     def authorize(self, intent_id: str, token: str) -> Intent:
-        """用顧客剛填的卡（或 Apple Pay）授權。卡被拒絕時丟 CardDeclinedError。"""
+        """用顧客在 Apple Pay 選的卡授權。卡被拒絕時丟 CardDeclinedError。"""
         return self._intent(
             "POST", f"{intent_id}/confirm", {"confirmation_token": token}
         )

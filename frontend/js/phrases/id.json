@@ -110,7 +110,6 @@
  "order.err.cancel": "Kios sudah mulai membuatnya, jadi tidak bisa dibatalkan.",
  "way.mock": "Bayar online",
  "way.line_pay": "Bayar dengan LINE Pay",
- "way.stripe": "Bayar dengan kartu",
  "way.stripe_apple": "Bayar dengan Apple Pay",
  "ask.plainly": "Kalau mau, cukup bilang “ya”.",
  "ask.of": "{name}: ",

@@ -182,7 +182,7 @@ def linepay_cancel(
     return _back_to_order(payment.order_id, payment.status == PaymentStatus.PAID)
 
 
-# ---------- Stripe（信用卡、Apple Pay）：在我們自己的頁面上付款 ----------
+# ---------- Stripe（Apple Pay）：在我們自己的頁面上付款 ----------
 # 不會離開我們的網站，所以和一般 API 一樣要登入，而且只有下單的本人能用。
 
 

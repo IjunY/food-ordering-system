@@ -21,12 +21,13 @@ class PaymentMethod(StrEnum):
     # 以前走綠界的兩種。已經不能選，也不能退款，留著是因為舊訂單還要顯示
     CREDIT_CARD = "credit_card"
     APPLE_PAY = "apple_pay"
-    STRIPE = "stripe"  # Stripe 的信用卡，不跳轉
+    # Stripe 的信用卡（自己填卡號）。已經不能選，但以前付的還要能顯示和退款
+    STRIPE = "stripe"
     # Stripe 的 Apple Pay，不跳轉。資料庫存的是左邊的名稱，那個欄位最多 11 個字元，所以用縮寫
     STRIPE_AP = "stripe_apple"
 
 
-# 走 Stripe 的付款方式
+# 走 Stripe 的付款方式，包括以前的信用卡：退款、作廢都還要找 Stripe
 STRIPE_METHODS = (PaymentMethod.STRIPE, PaymentMethod.STRIPE_AP)
 
 

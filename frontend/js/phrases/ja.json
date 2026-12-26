@@ -110,7 +110,6 @@
  "order.err.cancel": "お店がすでに調理を始めているため、キャンセルできません。",
  "way.mock": "オンライン払い",
  "way.line_pay": "LINE Pay払い",
- "way.stripe": "カード払い",
  "way.stripe_apple": "Apple Pay払い",
  "ask.plainly": "よければ「はい」と言ってください。",
  "ask.of": "{name}：",

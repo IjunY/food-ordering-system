@@ -11,13 +11,13 @@ from pydantic import Field, SecretStr, model_validator
 # BaseSettings 會自動從環境變數和 .env 檔讀值
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.payments.states import STRIPE_METHODS, PaymentMethod
+from app.payments.states import PaymentMethod
 
 # 每家金流商提供哪些付款方式（付款頁照這個順序顯示）
 METHODS_BY_PROVIDER: dict[str, tuple[PaymentMethod, ...]] = {
     "mock": (PaymentMethod.MOCK,),
     "linepay": (PaymentMethod.LINE_PAY,),
-    "stripe": STRIPE_METHODS,
+    "stripe": (PaymentMethod.STRIPE_AP,),
 }
 
 
@@ -37,7 +37,7 @@ class PaymentSettings(BaseSettings):
     expire_minutes: int = Field(default=15, gt=0)
 
     # 用哪個金流商：mock（自己網站上的假付款頁）、linepay（LINE Pay）、
-    # stripe（信用卡和 Apple Pay，不跳轉）。真的金流商可以同時開，用逗號隔開：linepay,stripe
+    # stripe（Apple Pay，不跳轉）。真的金流商可以同時開，用逗號隔開：linepay,stripe
     provider: str = "mock"
     # 正式環境（APP_ENV=prod）也開放假付款頁，只給示範用：誰都可以按「付款成功」，不用付錢
     mock_in_prod: bool = False

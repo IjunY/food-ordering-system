@@ -49,7 +49,7 @@ class StripeCheckout(BaseModel):
 
 
 class StripePay(BaseModel):
-    # Stripe.js 給的一次性代號，代表顧客剛填的卡（不是卡號）。做完 3D 驗證再來時不用帶
+    # Stripe.js 給的一次性代號，代表顧客在 Apple Pay 選的卡（不是卡號）。做完 3D 驗證再來時不用帶
     confirmation_token: str | None = Field(default=None, pattern=r"^ctoken_\w{1,100}$")
 
 

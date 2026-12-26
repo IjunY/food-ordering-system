@@ -96,16 +96,14 @@ export const saysOrder = (text) => /訂單|這單|那單|退單|[這那][張筆]
 // 問要不要送出的時候，直接說怎麼付也是同意，跟按那顆按鈕一樣
 const PAY = '[付負富副戶護互]';
 const ONLINE = `(?:線|現|限)上(?:${PAY}(?:款|錢)?)?|網路${PAY}(?:款|錢)?|手機${PAY}款?`;
-const CARD = `(?:(?:線上)?刷卡|(?:刷|用)?信用卡)(?:${PAY}(?:款|錢)?)?`;
 const ONLINE_EN = '(?:pay)?(?:it)?online|paynow';
-const CARD_EN = '(?:by|with|use|paywith|payby)?(?:my)?(?:credit)?card';
 const named = (app) => `(?:with|use|paywith)?(?:${app})(?:${PAY}(?:款|錢)?)?`;
 const NOW = `(?:現在|直接)?${PAY}(?:款|錢)|pay`; // 只說「付款」：打字的是要現在付；用說的可能是「取餐時付款」沒收到前面，讓 AI 去說明不能取餐再付
 const AROUND = `好|嗯|對|ok(?:ay)?|可以|那|就|我|要|想|用|選|直接|幫我|麻煩|送出|結單|下單|謝謝|的|了|吧|喔|啊|${'yes|yeah|sure|ill|id|like|to|lets|and|send|it|please|thanks|the'}`;
 const way = (how) => new RegExp(`^(?:${AROUND})*?(?:${how})(?:${AROUND})*$`);
 // 指名哪一種的時候，回傳那一種的代號（後端的付款方式）；只說線上付就是 online
 const WAYS = {
-  online: [ONLINE, ONLINE_EN], credit_card: [CARD, CARD_EN],
+  online: [ONLINE, ONLINE_EN], // 說刷卡的，讓 AI 去說明沒有這一種
   line_pay: [named('linepay')], apple_pay: [named('applepay|蘋果(?:支付)?')],
 };
 Object.keys(WAYS).forEach((how) => { WAYS[how] = WAYS[how].map(way); });

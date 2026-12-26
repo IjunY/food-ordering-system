@@ -29,7 +29,7 @@ export function seedOrders() {
       items: [line('b2', cutlet, 2, 90)], total: 180, note: { zh: '分開裝', en: 'Pack separately' }, status_history: hist(['paid', 12], ['accepted', 11], ['preparing', 10], ['ready', 2]) },
     { ...base, id: 'o30', pickup_number: 'A030', restaurant_id: 'r1', user_id: 'u8', status: 'preparing', payment_method: 'line_pay', payment_status: 'paid', created_at: ago(7), estimated_ready_at: ago(-3),
       items: [line('b3', karaage, 1, 95, { zh: '少飯', en: 'Less rice' }), line('b4', chicken, 1, 100, { zh: '正常', en: 'Regular' })], total: 195, note: null, status_history: hist(['paid', 7], ['accepted', 6], ['preparing', 5]) },
-    { ...base, id: 'o32', pickup_number: 'A032', restaurant_id: 'r1', user_id: 'u7', status: 'preparing', payment_method: 'credit_card', payment_status: 'paid', created_at: ago(5), estimated_ready_at: ago(-4),
+    { ...base, id: 'o32', pickup_number: 'A032', restaurant_id: 'r1', user_id: 'u7', status: 'preparing', payment_method: 'line_pay', payment_status: 'paid', created_at: ago(5), estimated_ready_at: ago(-4),
       items: [line('b1', beef, 1, 160)], total: 160, note: { zh: '洋蔥少一點', en: 'Less onion' }, status_history: hist(['paid', 5], ['accepted', 4], ['preparing', 3]) },
     { ...base, id: 'o33', pickup_number: 'A033', restaurant_id: 'r1', user_id: 'u6', status: 'paid', payment_method: 'apple_pay', payment_status: 'paid', created_at: ago(2), estimated_ready_at: ago(-8),
       items: [line('b3', karaage, 2, 95)], total: 190, note: { zh: '不要餐具', en: 'No cutlery' }, status_history: hist(['paid', 2]) },
@@ -39,7 +39,7 @@ export function seedOrders() {
       items: [line('s1', { zh: '牛肉乾拌麵', en: 'Dry Beef Noodles' }, 1, 85, null, ['cutlery:yes']), line('s2', { zh: '燙青菜', en: 'Blanched Greens' }, 1, 40, null, ['cutlery:yes'])], total: 125, note: null, status_history: hist(['paid', 1140], ['ready', 1128], ['picked_up', 1120]) },
     { ...base, id: 'h2', pickup_number: 'C087', restaurant_id: 'r5', user_id: 'u1', status: 'picked_up', payment_method: 'apple_pay', payment_status: 'paid', created_at: ago(60 * 52), estimated_ready_at: ago(60 * 52 - 8),
       items: [line('d7', { zh: '鮮百香綠茶', en: 'Passion Fruit Green Tea' }, 1, 45, { zh: '少冰、半糖', en: 'Less ice, Half sugar' }, ['ice:less', 'sugar:half']), line('d15', { zh: '香蕉牛奶', en: 'Banana Milk' }, 1, 55, null, ['ice:regular'])], total: 100, note: null, status_history: hist(['paid', 3120], ['picked_up', 3110]) },
-    { ...base, id: 'h3', pickup_number: 'D020', restaurant_id: 'r4', user_id: 'u1', status: 'cancelled', payment_method: 'credit_card', payment_status: 'paid', created_at: ago(60 * 96), estimated_ready_at: ago(60 * 96 - 10),
+    { ...base, id: 'h3', pickup_number: 'D020', restaurant_id: 'r4', user_id: 'u1', status: 'cancelled', payment_method: 'line_pay', payment_status: 'paid', created_at: ago(60 * 96), estimated_ready_at: ago(60 * 96 - 10),
       items: [line('j4', { zh: '招牌叉燒拉麵', en: 'Signature Chashu Ramen' }, 1, 90, { zh: '豚骨', en: 'Tonkotsu (pork bone)' }, ['soup:tonkotsu', 'cutlery:yes'])], total: 90, note: null, status_history: hist(['paid', 5760], ['cancelled', 5755]) },
   ];
 }

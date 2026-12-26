@@ -579,8 +579,7 @@ body:has(.tour-card) #toast { bottom: auto; top: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-/* ---------- 站內付款（js/pages/card.js）：裡面的欄位是 Stripe 的 iframe ---------- */
+/* ---------- 站內付款（js/pages/card.js）：裡面的按鈕是 Stripe 的 iframe ---------- */
 .cardbox { margin: 22px var(--gut); padding: 16px; background: var(--paper); box-shadow: var(--edge); }
-#card-box { min-height: 180px; }
-.cardbox.apple #card-box { min-height: 50px; }
+#card-box { min-height: 50px; }
 #card-error:empty { display: none; }
