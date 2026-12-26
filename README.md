@@ -276,6 +276,33 @@ accounts made by an admin, and the seed script's demo accounts, skip this.
   demo over the local network, set it to the address the other computers open,
   e.g. `APP_URL=http://192.168.1.23:8000`.
 
+## The ordering assistant
+
+The "AI" tab (`app/assistant`) needs a key. Paste one in `ASSISTANT_API_KEY` in `.env` and
+start the app again (`docker compose up -d --build`). It works in Docker and on a server.
+The key can be from either of these; the app finds out which:
+
+- **Gemini**: from https://aistudio.google.com. Free without billing, but then Google may
+  use what people write to improve its products and people may read it, and only so many
+  questions a minute are allowed. So use a free key only for a demo with made-up accounts.
+  Google's terms also do not allow apps that people under 18 are likely to use.
+- **Claude**: from https://platform.claude.com. Every message costs the key's owner money.
+
+Never commit the key, and set a spending limit where it comes from. One account can send
+60 messages an hour (`ASSISTANT_HOURLY_LIMIT`; counted in Redis, so there is no limit
+without it).
+
+Without a key the tab says that it is not connected yet, and `ASSISTANT_PROVIDER=off` turns
+it off even with one. When a key is wrong or used up, the assistant says it cannot answer,
+and `docker compose logs app | grep -i assistant` says why. Without a key and without
+Docker, `ASSISTANT_PROVIDER=claude_cli` uses the `claude` command signed in on your own
+computer, for trying it yourself.
+
+`uv run python -m scripts.assistant_eval --provider auto` asks the real model about 100
+questions, checks the answers and shows the tokens used (with the key, so it can cost money).
+The instructions in `app/assistant/prompt.py` were written with Claude; run this before
+relying on another model.
+
 ## Payments
 
 The pay button goes through the backend's payments module (`app/payments`).

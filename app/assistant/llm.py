@@ -1,7 +1,7 @@
 """Where the assistant's answers come from.
 
-LanguageModel is all the rest of the assistant knows about. To add a provider (e.g. one
-that calls an API with a key), write a class with stream() and return it in get_model().
+LanguageModel is all the rest of the assistant knows about. To add a provider, write a
+class with stream() and return it in get_model().
 """
 
 import atexit
@@ -18,6 +18,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
+from anthropic import Anthropic, AnthropicError, APIStatusError
+from google import genai
+from google.genai import errors, types
+
 from app.assistant.config import AssistantSettings
 from app.assistant.prompt import SYSTEM
 
@@ -25,7 +29,14 @@ logger = logging.getLogger(__name__)
 
 
 class ModelError(Exception):
-    """No usable answer: not installed, not signed in, over its limit, too slow..."""
+    """No usable answer: not installed, no or a wrong key, over its limit, too slow..."""
+
+
+class ModelBusy(ModelError):
+    """Too many questions at the moment, for the key or for the provider: try again soon."""
+
+
+BUSY = {429, 503, 529}  # HTTP status codes
 
 
 class LanguageModel(Protocol):
@@ -33,6 +44,138 @@ class LanguageModel(Protocol):
         """The answer to one prompt, piece by piece. SYSTEM and the menu are the same for
         every message, so a provider can let the model keep them (prompt caching)."""
         ...
+
+
+CLAUDE = "claude-sonnet-5-6"
+GEMINI = "gemini-3.8-flash"
+
+# Room for the thinking and the answer; an answer is about 300
+MAX_TOKENS = 8000
+
+
+class ClaudeApi:
+    """Asks the Claude API, with a key. What it costs is billed to the key's owner."""
+
+    def __init__(self, api_key: str, model: str, timeout_seconds: float) -> None:
+        self._model = model or CLAUDE
+        self._timeout = timeout_seconds
+        self._client = Anthropic(
+            api_key=api_key, timeout=timeout_seconds, max_retries=1
+        )
+
+    def stream(self, prompt: str, menu: str) -> Iterator[str]:
+        late = threading.Event()
+        try:
+            with self._client.beta.messages.stream(
+                model=self._model,
+                max_tokens=MAX_TOKENS,
+                # The rules with the menu are long and the same for everybody. The API
+                # keeps them for 5 minutes after each use, and reading them from there
+                # costs a twentieth.
+                system=[
+                    {
+                        "type": "text",
+                        "text": f"{SYSTEM}\n{menu}\n",
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                messages=[{"role": "user", "content": prompt}],
+                output_config={"effort": "low"},
+                # When the model's safety check stops a harmless message, another model
+                # answers it
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+            ) as stream:
+
+                def give_up() -> None:
+                    late.set()
+                    stream.close()
+
+                # The client's own timeout is for silence. This one is for the whole answer
+                timer = threading.Timer(self._timeout, give_up)
+                timer.daemon = True
+                timer.start()
+                try:
+                    yield from stream.text_stream
+                    message = stream.get_final_message()
+                finally:
+                    timer.cancel()
+        except Exception as exc:
+            # Closing it from the timer's thread can surface as any kind of error
+            if late.is_set():
+                raise ModelError("The Claude API gave no answer in time") from exc
+            if not isinstance(exc, AnthropicError):
+                raise
+            busy = isinstance(exc, APIStatusError) and exc.status_code in BUSY
+            kind = ModelBusy if busy else ModelError
+            raise kind(f"The Claude API: {type(exc).__name__}: {exc}") from exc
+        if message.stop_reason != "end_turn":
+            raise ModelError(f"The Claude API stopped early: {message.stop_reason}")
+        usage = message.usage
+        logger.info(
+            "Assistant: %s tokens in, %s from the cache, %s put there, %s out",
+            usage.input_tokens,
+            usage.cache_read_input_tokens,
+            usage.cache_creation_input_tokens,
+            usage.output_tokens,
+        )
+
+
+class GeminiApi:
+    """Asks Google's Gemini API, with a key. A key without billing is free, but then
+    Google may use what people write, and only so many questions a minute are allowed."""
+
+    def __init__(self, api_key: str, model: str, timeout_seconds: float) -> None:
+        self._model = model or GEMINI
+        self._timeout = timeout_seconds
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=round(timeout_seconds * 1000),  # milliseconds, for silence
+                retry_options=types.HttpRetryOptions(attempts=2),
+            ),
+        )
+
+    def stream(self, prompt: str, menu: str) -> Iterator[str]:
+        start = time.monotonic()
+        config = types.GenerateContentConfig(
+            # Google keeps the long part that is the same for everybody by itself
+            system_instruction=f"{SYSTEM}\n{menu}\n",
+            max_output_tokens=MAX_TOKENS,
+            response_mime_type="application/json",
+            thinking_config=types.ThinkingConfig(
+                thinking_level=types.ThinkingLevel.LOW
+            ),
+        )
+        usage = None
+        reason: object = None
+        try:
+            for chunk in self._client.models.generate_content_stream(
+                model=self._model, contents=prompt, config=config
+            ):
+                if time.monotonic() - start > self._timeout:
+                    raise ModelError("it gave no answer in time")
+                usage = chunk.usage_metadata or usage
+                if chunk.prompt_feedback and chunk.prompt_feedback.block_reason:
+                    reason = chunk.prompt_feedback.block_reason
+                for candidate in chunk.candidates or []:
+                    reason = candidate.finish_reason or reason
+                if chunk.text:
+                    yield chunk.text
+        except Exception as exc:  # its library lets those of others through as well
+            busy = isinstance(exc, errors.APIError) and exc.code in BUSY
+            kind = ModelBusy if busy else ModelError
+            raise kind(f"The Gemini API: {type(exc).__name__}: {exc}") from exc
+        if reason != types.FinishReason.STOP:
+            raise ModelError(f"The Gemini API stopped early: {reason}")
+        if usage:
+            logger.info(
+                "Assistant: %s tokens in, of which %s from the cache, %s thinking, %s out",
+                usage.prompt_token_count,
+                usage.cached_content_token_count or 0,
+                usage.thoughts_token_count or 0,
+                usage.candidates_token_count,
+            )
 
 
 def _find_claude() -> str:
@@ -67,7 +210,7 @@ class ClaudeCli:
         self._command = [
             _find_claude(),
             "-p",
-            *("--model", settings.model, "--effort", "low"),
+            *("--model", settings.model or CLAUDE, "--effort", "low"),
             *("--tools", "", "--setting-sources", "", "--strict-mcp-config"),
             *("--disable-slash-commands", "--no-session-persistence"),
             *("--input-format", "stream-json", "--output-format", "stream-json"),
@@ -183,6 +326,10 @@ class ClaudeCli:
         shutil.rmtree(self._dir, ignore_errors=True)
 
 
+_claude_api = lru_cache(ClaudeApi)
+_gemini_api = lru_cache(GeminiApi)
+
+
 @lru_cache
 def _claude_cli(settings_json: str) -> ClaudeCli:
     return ClaudeCli(AssistantSettings.model_validate_json(settings_json))
@@ -190,6 +337,15 @@ def _claude_cli(settings_json: str) -> ClaudeCli:
 
 def get_model(settings: AssistantSettings) -> LanguageModel | None:
     """The configured model, or None when the assistant is off."""
-    if settings.provider == "claude_cli":
+    provider = settings.provider
+    key = settings.api_key.get_secret_value().strip()
+    if provider == "off" or (provider == "auto" and not key):
+        return None
+    if provider == "claude_cli":
         return _claude_cli(settings.model_dump_json())
-    return None
+    if not key:
+        raise ModelError("ASSISTANT_API_KEY is empty")
+    if provider == "auto":  # Claude's keys all start like this
+        provider = "claude_api" if key.startswith("sk-ant-") else "gemini_api"
+    make = _claude_api if provider == "claude_api" else _gemini_api
+    return make(key, settings.model, settings.timeout_seconds)

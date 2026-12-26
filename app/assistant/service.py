@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.assistant import prompt
-from app.assistant.llm import LanguageModel, ModelError
+from app.assistant.llm import LanguageModel, ModelBusy, ModelError
 from app.assistant.schemas import (
     CartChange,
     CartLine,
@@ -686,6 +686,7 @@ def answer(
         yield {"type": "reply", "reply": reply.model_dump(mode="json")}
     except (ModelError, Problems) as exc:
         logger.warning("Assistant failed: %s", exc)
-        yield {"type": "error", "reason": "failed"}
+        reason = "busy" if isinstance(exc, ModelBusy) else "failed"
+        yield {"type": "error", "reason": reason}
     finally:
         _turns.release()

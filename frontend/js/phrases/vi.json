@@ -79,6 +79,7 @@
  "chat.thinking": "Đang trả lời",
  "chat.err": "AI hiện không trả lời được. Hãy thử lại hoặc tự đặt món ở mục \"Quầy\".",
  "chat.err_busy": "Đang có nhiều người hỏi. Vui lòng thử lại sau vài giây.",
+ "chat.err_limit": "Bạn đã hỏi nhiều lần trong giờ này. Hãy thử lại sau {n} phút hoặc tự đặt món ở mục \"Quầy\".",
  "chat.retry": "Hỏi lại",
  "chat.picked": "Cho mình {name}",
  "chat.wait": "khoảng {n} phút",

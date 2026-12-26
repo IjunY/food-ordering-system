@@ -79,6 +79,7 @@
  "chat.thinking": "Sedang menjawab",
  "chat.err": "AI sedang tidak bisa menjawab. Coba lagi, atau pesan lewat tab Kios.",
  "chat.err_busy": "Sedang banyak yang bertanya. Silakan coba lagi beberapa detik lagi.",
+ "chat.err_limit": "Anda sudah banyak bertanya dalam satu jam ini. Coba lagi {n} menit lagi, atau pesan lewat tab Kios.",
  "chat.retry": "Tanya lagi",
  "chat.picked": "Saya mau {name}",
  "chat.wait": "sekitar {n} menit",
