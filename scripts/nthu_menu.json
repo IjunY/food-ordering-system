@@ -1,5 +1,5 @@
 {
-  "_comment": "NTHU campus vendors and menus (Fengyun Hall, Shuimu Center, Snack Bar). First collected 2026-11-18, extended 2026-12-26, from public Google Maps listings: photos of menu boards and reviews that name prices. Prices change; check at the counter. When the source is dated: 漢城異國美食, 一番快餐, 包子商行, 芝芝越南美食, 翔羚, 清華湖漾餐廳 2026-03; 蘇記牛肉麵 2026-02; 弈川香 2026-05; 韓棧鍋物 2026-10; 胖達咖啡 coffee and tea 2026-09, the rest 2024-07; 好富熟成黑咖哩 2026-11; 紅燒如意坊 2026-12; 牛肉先生 2025-11 (one price 2026-12); 同食角落 2025-12; 五全丼食所, 友記快餐館 2025-10; 利竫和食 2025-07 to 2026-03; 鳴野食蘋早午餐 2025-05; 茗釀茶品 2025-03; 朕在嚐粉, 珍御品粥麵館 2025-02; 比司多早午餐 2024-09; 帕森義大利麵 2024-05; 墨尼捲餅 2021-01 (old). Undated: 喜番咖哩 (text menu on Google), 蓉城吳抄手 (its online-ordering menu, may differ from the counter). Not from the campus stall itself: 四海遊龍 has the chain's published prices (2026-03, per 10 pieces), A華滷味 the price list of the same brand's shop at NYCU. 瑪尼卡巴: rice boxes 2026-12, the rest 2024-01. Ginzeng: only the price of Box A was found. 鼎盛蔬食 is a buffet without a fixed menu, so it takes no orders here. Stall and dish names in English, and the vendor descriptions, were written by us. pickup_hours (when customers can book a pickup) are our own sample hours, not hours published by the stalls; so are the preparation times and the cutlery and rice choices. Each stall can change them in its settings. Images are original illustrations in frontend/img/, not photos of the real food; stalls and dishes without one have null. Items name their vendor by vendor name_zh. This file is what the database is seeded with; the app reads menus from the database. frontend/js/mock/data.js is a separate copy used only for the first-login tutorial and for opening the frontend without a backend.",
+  "_comment": "NTHU campus vendors and menus (Fengyun Hall, Shuimu Center, Snack Bar). First collected 2026-11-18, extended 2026-12-26, from public Google Maps listings: photos of menu boards and reviews that name prices. Prices change; check at the counter. When the source is dated: 漢城異國美食, 一番快餐, 包子商行, 芝芝越南美食, 翔羚, 清華湖漾餐廳 2026-03; 蘇記牛肉麵 2026-02; 弈川香 2026-05; 韓棧鍋物 2026-10; 胖達咖啡 coffee and tea 2026-09, the rest 2024-07; 好富熟成黑咖哩 2026-11; 紅燒如意坊 2026-12; 牛肉先生 2025-11 (one price 2026-12); 同食角落 2025-12; 五全丼食所, 友記快餐館 2025-10; 利竫和食 2025-07 to 2026-03; 鳴野食蘋早午餐 2025-05; 茗釀茶品 2025-03; 朕在嚐粉, 珍御品粥麵館 2025-02; 比司多早午餐 2024-09; 帕森義大利麵 2024-05; 墨尼捲餅 2021-01 (old). Undated: 喜番咖哩 (text menu on Google), 蓉城吳抄手 (its online-ordering menu, may differ from the counter). Not from the campus stall itself: 四海遊龍 has the chain's published prices (2026-03, per 10 pieces), A華滷味 the price list of the same brand's shop at NYCU. 瑪尼卡巴: rice boxes 2026-12, the rest 2024-01. Ginzeng: meals, fried rice and noodles from a 2026 photo of its menu screens, Box A from a 2026 review; the prices of Box B and Box C on their own were not found, and the noodle screen is in English only, so the Chinese noodle names are ours. The free extra rice at 喜番咖哩 and 芝芝越南美食 was reported by a student (2026-12). 鼎盛蔬食 is a buffet without a fixed menu, so it takes no orders here. Stall and dish names in English, and the vendor descriptions, were written by us. pickup_hours (when customers can book a pickup) are our own sample hours, not hours published by the stalls; so are the preparation times and the cutlery and rice choices. Each stall can change them in its settings. Images are original illustrations in frontend/img/, not photos of the real food; stalls and dishes without one have null. Items name their vendor by vendor name_zh. This file is what the database is seeded with; the app reads menus from the database. frontend/js/mock/data.js is a separate copy used only for the first-login tutorial and for opening the frontend without a backend.",
   "option_sets": {
     "rice": {
       "id": "rice",
@@ -23,6 +23,41 @@
           "label": {
             "zh": "少飯",
             "en": "Less rice"
+          },
+          "price_delta": 0
+        }
+      ]
+    },
+    "rice_2": {
+      "id": "rice",
+      "name": {
+        "zh": "飯量",
+        "en": "Rice"
+      },
+      "required": true,
+      "max_select": 1,
+      "choices": [
+        {
+          "id": "normal",
+          "label": {
+            "zh": "正常",
+            "en": "Regular"
+          },
+          "price_delta": 0
+        },
+        {
+          "id": "less",
+          "label": {
+            "zh": "少飯",
+            "en": "Less rice"
+          },
+          "price_delta": 0
+        },
+        {
+          "id": "more",
+          "label": {
+            "zh": "加飯（免費）",
+            "en": "Extra rice (free)"
           },
           "price_delta": 0
         }
@@ -2594,8 +2629,8 @@
     {
       "name_zh": "Ginzeng",
       "name_en": "Ginzeng",
-      "description_zh": "美式中餐快餐：選主食再選主菜，像炒麵、糖醋雞、黑胡椒豬肉。菜色每天不同，網路上只查得到 Box A 的價錢。",
-      "description_en": "American-Chinese fast food: pick a staple and mains, such as fried noodles, sweet and sour chicken or black pepper pork. Dishes change daily; only the price of Box A could be found.",
+      "description_zh": "美式中餐快餐：Box 自己選主食和主菜，像炒麵、糖醋雞、黑胡椒豬肉；也有現點的炒飯、炒麵、泰式炒河粉和炒公仔麵。",
+      "description_en": "American-Chinese fast food: boxes with a staple and mains you pick, such as fried noodles, sweet and sour chicken or black pepper pork, plus fried rice, fried noodles, pad thai and instant noodles.",
       "opening_hours_zh": "11:00–19:30（週末至 19:00）",
       "opening_hours_en": "11:00-19:30 (weekends until 19:00)",
       "location_zh": "水木生活中心 1F",
@@ -7226,6 +7261,7 @@
       "description_zh": "",
       "description_en": "",
       "option_groups": [
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7377,6 +7413,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7393,6 +7430,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7409,6 +7447,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7425,6 +7464,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7531,6 +7571,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7547,6 +7588,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7563,6 +7605,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7579,6 +7622,7 @@
       "description_en": "",
       "option_groups": [
         "sauce_2",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -7763,6 +7807,336 @@
       "image_url": null,
       "description_zh": "主食和主菜看當天的菜色，取餐時跟櫃檯說要哪些",
       "description_en": "Staple and mains depend on the day; tell the counter which ones when you pick it up",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "M 餐：Box A＋蝦片＋飲料",
+      "item_name_en": "M Meal: Box A, Prawn Crackers and Drink",
+      "category_zh": "套餐",
+      "category_en": "Boxes",
+      "price": 158,
+      "prep_minutes": 4,
+      "image_url": null,
+      "description_zh": "另附特別禮物球。主食和主菜看當天的菜色，取餐時跟櫃檯說要哪些",
+      "description_en": "Comes with a special gift ball. Staple and mains depend on the day; tell the counter which ones when you pick it up",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "X 餐：Box B＋蝦片＋飲料",
+      "item_name_en": "X Meal: Box B, Prawn Crackers and Drink",
+      "category_zh": "套餐",
+      "category_en": "Boxes",
+      "price": 168,
+      "prep_minutes": 4,
+      "image_url": null,
+      "description_zh": "另附特別禮物球。主食和主菜看當天的菜色，取餐時跟櫃檯說要哪些",
+      "description_en": "Comes with a special gift ball. Staple and mains depend on the day; tell the counter which ones when you pick it up",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "XL 餐：Box C＋蝦片＋飲料",
+      "item_name_en": "XL Meal: Box C, Prawn Crackers and Drink",
+      "category_zh": "套餐",
+      "category_en": "Boxes",
+      "price": 188,
+      "prep_minutes": 4,
+      "image_url": null,
+      "description_zh": "另附特別禮物球。主食和主菜看當天的菜色，取餐時跟櫃檯說要哪些",
+      "description_en": "Comes with a special gift ball. Staple and mains depend on the day; tell the counter which ones when you pick it up",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "Hot Box 餐：辣雞＋薯條＋飲料",
+      "item_name_en": "Hot Box Meal: Spicy Chicken, Chips and Drink",
+      "category_zh": "套餐",
+      "category_en": "Boxes",
+      "price": 148,
+      "prep_minutes": 4,
+      "image_url": null,
+      "description_zh": "另附特別禮物球",
+      "description_en": "Comes with a special gift ball",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "雞肉炒飯",
+      "item_name_en": "Chicken Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 130,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "牛肉炒飯",
+      "item_name_en": "Beef Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 140,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "叉燒炒飯",
+      "item_name_en": "Char Siu Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 130,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "大蝦炒飯",
+      "item_name_en": "Prawn Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 160,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "綜合炒飯",
+      "item_name_en": "Combination Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 160,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "新加坡炒飯",
+      "item_name_en": "Singapore Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 150,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "揚州炒飯",
+      "item_name_en": "Yangzhou Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 150,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "好運炒飯",
+      "item_name_en": "Good Luck Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 150,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "素食炒飯",
+      "item_name_en": "Vegetarian Fried Rice",
+      "category_zh": "炒飯",
+      "category_en": "Fried rice",
+      "price": 130,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "雞肉炒麵",
+      "item_name_en": "Chicken Fried Noodles",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 130,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "牛肉炒麵",
+      "item_name_en": "Beef Fried Noodles",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 140,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "大蝦炒麵",
+      "item_name_en": "Prawn Fried Noodles",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 160,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "綜合炒麵",
+      "item_name_en": "Combination Fried Noodles",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 160,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "新加坡炒麵",
+      "item_name_en": "Singapore Noodles",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 150,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "泰式炒河粉（雞肉）",
+      "item_name_en": "Pad Thai (Chicken)",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 150,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "泰式炒河粉（大蝦）",
+      "item_name_en": "Pad Thai (Prawn)",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 160,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "炒烏龍麵（雞肉、蔬菜）",
+      "item_name_en": "Fried Udon (Chicken and Vegetables)",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 140,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
+      "option_groups": [
+        "cutlery"
+      ]
+    },
+    {
+      "vendor": "Ginzeng",
+      "item_name_zh": "炒公仔麵（雞肉、豬肉、蔬菜）",
+      "item_name_en": "Fried Instant Noodles (Chicken, Pork and Vegetables)",
+      "category_zh": "炒麵、河粉、公仔麵",
+      "category_en": "Fried noodles",
+      "price": 140,
+      "prep_minutes": 7,
+      "image_url": null,
+      "description_zh": "",
+      "description_en": "",
       "option_groups": [
         "cutlery"
       ]
@@ -12165,7 +12539,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12182,7 +12556,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12199,7 +12573,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12217,7 +12591,7 @@
       "option_groups": [
         "meat_3",
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12234,7 +12608,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12251,7 +12625,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12268,7 +12642,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12285,7 +12659,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12302,7 +12676,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12319,7 +12693,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12336,7 +12710,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12353,7 +12727,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12370,7 +12744,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12387,7 +12761,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12404,7 +12778,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12421,7 +12795,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
@@ -12438,7 +12812,7 @@
       "description_en": "",
       "option_groups": [
         "add_4",
-        "rice",
+        "rice_2",
         "cutlery"
       ]
     },
