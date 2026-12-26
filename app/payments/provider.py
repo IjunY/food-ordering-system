@@ -1,5 +1,5 @@
 # 金流商的介面，以及假的金流商（MockProvider）和 LINE Pay（LinePayProvider，先接 sandbox）。
-# Stripe（信用卡、Apple Pay）在 stripe.py。
+# Stripe（Apple Pay）在 stripe.py。
 # 用哪一個由 .env 的 PAYMENT_PROVIDER 決定（config.py）。
 
 import base64

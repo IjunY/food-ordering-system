@@ -809,7 +809,7 @@ actions.pay = async (d, el) => {
     throw err;
   }
   if (res.status === 'redirect') {
-    // 線上付款：到付款頁（LINE Pay、站內的刷卡頁或後端的模擬付款頁），付完會被導回這張單的取餐券
+    // 線上付款：到付款頁（LINE Pay、站內的 Apple Pay 頁或後端的模擬付款頁），付完會被導回這張單的取餐券
     // 購物車只清掉這一家，其他家的還留著等之後結帳
     cart.clearStore(d.rid);
     el.querySelector('span').textContent = t('pay.redirecting');

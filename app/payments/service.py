@@ -413,7 +413,9 @@ def pay_stripe(
             # 鎖住訂單直到存檔，扣款的同時訂單才不會被取消
             order = order_gateway.get_order_for_callback(session, payment.order_id)
             order_open = order is not None and order.status == OrderStatus.CONFIRMING
-            if not order_open or _overdue(payment) or intent.cancelled:
+            # 自己填卡號的付款已經拿掉了：開到一半的作廢，請顧客重選
+            card = payment.method is PaymentMethod.STRIPE
+            if not order_open or card or _overdue(payment) or intent.cancelled:
                 status = PaymentStatus.EXPIRED if order_open else PaymentStatus.FAILED
                 _close_stripe(session, provider, payment, intent, status)
                 return StripePayResult(result="closed")

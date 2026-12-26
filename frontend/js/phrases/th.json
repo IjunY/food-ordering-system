@@ -110,7 +110,6 @@
  "order.err.cancel": "ร้านเริ่มทำแล้ว จึงยกเลิกไม่ได้ค่ะ",
  "way.mock": "จ่ายออนไลน์",
  "way.line_pay": "จ่ายด้วย LINE Pay",
- "way.stripe": "จ่ายด้วยบัตรเครดิต",
  "way.stripe_apple": "จ่ายด้วย Apple Pay",
  "ask.plainly": "ถ้าต้องการ พูดว่า “ใช่” ได้เลย",
  "ask.of": "{name}: ",

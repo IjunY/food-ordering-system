@@ -310,7 +310,7 @@ export async function getMe() {
 // 畫面：pending_payment → paid → accepted → preparing → ready → picked_up
 const toBackendStatus = (s) => (s === 'picked_up' ? 'picked up' : s === 'accepted' ? 'preparing' : s);
 
-// 後端開放的線上付款方式（methods：mock、line_pay、credit_card、apple_pay、stripe、stripe_apple）。開一次問一次就好
+// 後端開放的線上付款方式（methods：mock、line_pay、stripe_apple）。開一次問一次就好
 let paymentConfig = null;
 function getPaymentConfig() {
   paymentConfig ??= http('GET', '/payments/config').catch((err) => { paymentConfig = null; throw err; });

@@ -64,7 +64,7 @@ test('問要不要送出的時候，直接說怎麼付', () => {
   const pays = (list, how, ...more) => list.forEach((s) => assert.equal(payWay(s, ...more), how, s));
   pays(['線上付款', '我要線上付', '好，線上付', '手機付款', 'pay online', "I'll pay online", 'pay now', '現上付款'], 'online');
   // 指名哪一種
-  pays(['刷卡', '用信用卡', '用信用卡付款', '好，線上刷卡', 'by card', 'pay with my credit card'], 'credit_card');
+  pays(['刷卡', '用信用卡', '用信用卡付款', '好，線上刷卡', 'by card', 'pay with my credit card'], null); // 沒有這一種了
   pays(['LINE Pay', '用 LINE Pay 付款', '我要用line pay', 'with LINE Pay please'], 'line_pay');
   pays(['Apple Pay', '用 apple pay', '蘋果支付', '用蘋果付款'], 'apple_pay');
   pays(['付現', '現金', '取餐時付款', '取餐再付', '取餐付現', '到店付款', '櫃台付', '取餐式付款', '聚餐時付款', 'cash', "I'll pay cash", 'pay at pickup', 'pay at the counter'], null); // 沒有這種付法：讓 AI 去說明

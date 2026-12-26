@@ -69,8 +69,9 @@ groups you leave out get their default, the first choice.
 nothing is left to ask, and when they want to order, send, pay for or see what is in the cart. \
 pickup: null keeps the current choice, "asap", or a booked time in Taiwan time like \
 "2026-12-25T12:15". pay: once they have said how: "online", or the one way that they name, \
-from "Ways to pay". Every order is paid online when it is sent. Cash, or paying at pickup, is \
-not possible: if they want that, say so and name the ways there are.
+from "Ways to pay". Every order is paid online when it is sent. Cash, paying \
+at pickup, or typing in a card number is not possible: if they want that, say so and name the \
+ways there are.
 - pay: they want to pay for an order from the list below that is "not paid yet"; "how" as above.
 - show_orders: existing orders from the list below, when they ask about them.
 - cancel: the order from the list below that they want to cancel. Only while it is not paid yet \
@@ -472,7 +473,6 @@ def _language(code: str) -> str:
 _WAYS = {
     PaymentMethod.MOCK: "online (a test page, whatever they call it)",
     PaymentMethod.LINE_PAY: "line_pay (LINE Pay)",
-    PaymentMethod.STRIPE: "stripe (credit card)",
     PaymentMethod.STRIPE_AP: "stripe_apple (Apple Pay, only on Apple devices)",
 }
 

@@ -95,8 +95,7 @@
   },
   "payment_methods": [
     {"method": "line_pay", "short": "LINE", "label": {"zh": "LINE Pay", "en": "LINE Pay"}, "hint": {"zh": "模擬付款，不會真的扣款", "en": "Mock payment, no real charge"}},
-    {"method": "apple_pay", "short": "Pay", "label": {"zh": "Apple Pay", "en": "Apple Pay"}, "hint": {"zh": "模擬付款，不會真的扣款", "en": "Mock payment, no real charge"}},
-    {"method": "credit_card", "short": {"zh": "卡", "en": "Card"}, "label": {"zh": "信用卡", "en": "Credit card"}, "hint": {"zh": "模擬付款，不會真的扣款", "en": "Mock payment, no real charge"}}
+    {"method": "apple_pay", "short": "Pay", "label": {"zh": "Apple Pay", "en": "Apple Pay"}, "hint": {"zh": "模擬付款，不會真的扣款", "en": "Mock payment, no real charge"}}
   ],
   "users": {
     "customer": {"id": "u1", "role": "customer", "name": {"zh": "王小明", "en": "Wang Xiao-Ming"}, "first_name": {"zh": "王小明", "en": "Xiao-Ming"}, "department": {"zh": "資工系", "en": "Computer Science"}},

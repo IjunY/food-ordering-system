@@ -1,4 +1,4 @@
-"""Stripe (credit card and Apple Pay on our own page), against a fake Stripe."""
+"""Stripe (Apple Pay on our own page), against a fake Stripe."""
 
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -15,7 +15,7 @@ from app.payments.config import PaymentSettings, get_payment_settings
 from app.payments.models import Payment
 from app.payments.provider import PaymentProviderError
 from app.payments.router import get_stripe_provider
-from app.payments.states import PaymentStatus
+from app.payments.states import PaymentMethod, PaymentStatus
 from app.payments.stripe import StripeProvider
 
 Headers = dict[str, str]
@@ -163,7 +163,7 @@ def test_paying_and_refunding(
     order: dict,  # noqa: F811
 ) -> None:
     config = client.get("/api/payments/config").json()
-    assert config == {"methods": ["stripe", "stripe_apple"]}
+    assert config == {"methods": ["stripe_apple"]}
     no = start(client, customer, order["id"])
     created = stripe.calls[0][1]
     assert created["amount"] == "16000"  # NT$160 in cents
@@ -176,7 +176,7 @@ def test_paying_and_refunding(
 
     assert pay(client, customer, no).json()["result"] == "paid"
     now = order_now(client, customer, order["id"])
-    assert (now["payment_status"], now["payment_method"]) == ("paid", "stripe")
+    assert (now["payment_status"], now["payment_method"]) == ("paid", "stripe_apple")
     # Sent again: nothing happens twice
     assert pay(client, customer, no).json()["result"] == "paid"
     assert (stripe.did("/confirm"), stripe.did("/capture")) == (1, 1)
@@ -322,31 +322,52 @@ def test_worker_asks_stripe_before_cancelling(
         assert stripe.intents["pi_1"]["status"] == "canceled"
 
 
-def test_apple_pay_is_its_own_method(
+def test_typing_in_a_card_is_no_longer_offered(
     client: TestClient,
     stripe: FakeStripe,
+    db: Any,
     customer: Headers,  # noqa: F811
     order: dict,  # noqa: F811
 ) -> None:
-    card = start(client, customer, order["id"])
-    # Changing to Apple Pay closes the card payment
-    response = client.post(
+    refused = client.post(
         "/api/payments",
-        json={"order_id": order["id"], "method": "stripe_apple"},
+        json={"order_id": order["id"], "method": "stripe"},
         headers=customer,
     )
-    no = response.json()["checkout_url"].removeprefix("/#card-")
-    assert no != card
-    assert stripe.intents["pi_1"]["status"] == "canceled"
-    assert pay(client, customer, card).json()["result"] == "closed"
+    assert refused.status_code == 400
 
-    page = client.get(f"/api/payments/stripe/{no}", headers=customer).json()
-    assert page["payment"]["method"] == "stripe_apple"
-    assert pay(client, customer, no).json()["result"] == "paid"
-    now = order_now(client, customer, order["id"])
-    assert (now["payment_status"], now["payment_method"]) == ("paid", "stripe_apple")
-    client.post(f"/api/orders/{order['id']}/cancel", headers=customer)
-    assert stripe.refunded == {"pi_2"}
+    # One that was open when the option was taken out: closed, not charged
+    card = start(client, customer, order["id"])
+    payment = db.scalar(select(Payment).where(Payment.trade_no == card))
+    payment.method = PaymentMethod.STRIPE
+    db.commit()
+    assert pay(client, customer, card).json()["result"] == "closed"
+    assert (stripe.did("/confirm"), stripe.did("/capture")) == (0, 0)
+    assert stripe.intents["pi_1"]["status"] == "canceled"
+
+    # The order can still be paid
+    assert pay(client, customer, start(client, customer, order["id"])).json() == {
+        "result": "paid",
+        "client_secret": None,
+    }
+
+
+def test_older_card_payments_can_still_be_refunded(
+    client: TestClient,
+    stripe: FakeStripe,
+    db: Any,
+    customer: Headers,  # noqa: F811
+    order: dict,  # noqa: F811
+) -> None:
+    no = start(client, customer, order["id"])
+    pay(client, customer, no)
+    payment = db.scalar(select(Payment).where(Payment.trade_no == no))
+    payment.method = PaymentMethod.STRIPE
+    db.commit()
+    assert order_now(client, customer, order["id"])["payment_method"] == "stripe"
+    done = client.post(f"/api/orders/{order['id']}/cancel", headers=customer)
+    assert done.json()["payment_status"] == "refunded"
+    assert stripe.refunded == {"pi_1"}
 
 
 def test_other_people_cannot_see_or_pay_it(

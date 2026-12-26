@@ -945,17 +945,17 @@ CASES = [
     ),
     # ---------- Several ways to pay online ----------
     Case(
-        "with a card",
+        "no typing in a card",
         "刷卡",
-        lambda s: s.pay == {"stripe"} and s.send,
+        lambda s: "stripe" not in s.pay and has(s.say, "LINE", "Apple"),
         talk("我要一個烤雞腿便當", "好，烤雞腿便當。"),
         cart=[(LEG, 1, [])],
-        methods=(PaymentMethod.LINE_PAY, PaymentMethod.STRIPE),
+        methods=(PaymentMethod.LINE_PAY, PaymentMethod.STRIPE_AP),
     ),
     Case(
         "a way to pay that is not there",
         "可以用 Apple Pay 付嗎",
-        lambda s: "apple_pay" not in s.pay and has(s.say, "LINE", "信用卡", "刷卡"),
+        lambda s: "apple_pay" not in s.pay and has(s.say, "LINE"),
         cart=[(LEG, 1, [])],
         methods=(PaymentMethod.LINE_PAY,),
     ),

@@ -300,7 +300,8 @@ def _when(
 def _way(how: How, facts: Facts) -> How:
     """How they want to pay, if they can."""
     if isinstance(how, PaymentMethod) and how not in facts.methods:
-        if PaymentMethod.MOCK in facts.methods:
+        cards = (PaymentMethod.STRIPE, PaymentMethod.CREDIT_CARD)  # no longer offered
+        if PaymentMethod.MOCK in facts.methods and how not in cards:
             return "online"  # the test page stands in for all of them
         ways = ", ".join(facts.methods)
         raise Problems([f"They cannot pay with {how} here, only with: {ways}"])

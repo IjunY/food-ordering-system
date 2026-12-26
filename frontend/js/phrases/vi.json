@@ -110,7 +110,6 @@
  "order.err.cancel": "Quầy đã bắt đầu làm món nên không thể hủy.",
  "way.mock": "Thanh toán online",
  "way.line_pay": "Thanh toán bằng LINE Pay",
- "way.stripe": "Thanh toán bằng thẻ",
  "way.stripe_apple": "Thanh toán bằng Apple Pay",
  "ask.plainly": "Nếu muốn, bạn chỉ cần nói “vâng”.",
  "ask.of": "{name}: ",
