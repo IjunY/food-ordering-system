@@ -29,6 +29,6 @@ STORY: The student sees the panda and the current order first, picks a stall by 
 
 FIRST VIEWPORT: The lake with bamboo and the panda saying one line; the strip of the order that is ready or next; search and sort; areas; the first stalls with their queues; five tabs.
 
-FORM: Chosen by the user through the mockup `mockups/pixel-campus.html`. Signature interaction: tapping a food in the bag feeds the panda, and the bar moves by one portion.
+FORM: Chosen by the user through the mockup `mockups/pixel-campus.html`. Signature interaction: dragging a food from the bag to the panda (or tapping it) feeds it, and the bar moves by one portion; the panda reacts when it is petted.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

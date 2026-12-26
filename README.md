@@ -229,6 +229,10 @@ Every student raises a panda with the meals they pick up (`app/pet`,
   stays there.
 - It becomes a cub at 20%, a teenager at 50% and an adult at 80%, and then takes the form
   of what it ate most. At 100% it moves to the garden and a new one can start.
+- Feeding is dragging: hold a food and drop it on the panda, or flick it towards the
+  panda. Tapping a food feeds it too, so it also works with a keyboard. The panda reacts
+  when it is tapped (head, belly, feet) or stroked. That is only for fun: nothing is
+  stored and it does not grow from it (`frontend/js/petplay.js`).
 - To change the pace, edit `WEEKS`, `MEALS_A_WEEK` and `PORTIONS_A_MEAL` in
   `app/pet/service.py`; the app gets the goal from the API. The price rule
   (`portions`) is also in `frontend/js/pet.js`, because the page of a dish shows what it

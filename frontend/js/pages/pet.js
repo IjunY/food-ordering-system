@@ -1,12 +1,16 @@
-// 夥伴頁：領養熊貓、餵牠、看牠長大；長大後送去花園，再養一隻。
-// 資料和餵食的規則在 js/pet.js，畫圖在 js/pixel/
+// 夥伴頁：領養熊貓、餵牠、跟牠玩、看牠長大；長大後送去花園，再養一隻。
+// 資料和餵食的規則在 js/pet.js，拖曳和撫摸的手勢在 js/petplay.js，畫圖在 js/pixel/
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { actions, forms, announce, closeModal, openModal, rerender, toast } from '../router.js';
+import { actions, forms, announce, closeModal, focusKey, openModal, rerender, restoreFocus, toast } from '../router.js';
 import { esc, mmdd } from '../components.js';
 import * as U from '../parts.js';
-import { paint } from '../pixel/paint.js';
+import { read, write } from '../store.js';
+import { paint, still } from '../pixel/paint.js';
+import { BODY, GROUND, SCENES, react, settle } from '../pixel/scenes.js';
 import { EAT, FOODS, STEPS, favourite, feed, fx, isGrown, keep, loadPet, percent, percentText, petHome, petName, stage } from '../pet.js';
+import { busy, inBag, spotAt, startPlay, toss } from '../petplay.js';
+import { tooMuch, zoneOf } from '../toss.js';
 
 const KINDS = Object.keys(FOODS);
 const formName = (form) => t(`pet.form.${form}`);
@@ -28,13 +32,19 @@ const nameField = (label, value) => U.field({ name: 'name', label, value, attrs:
 // ---------- 養著的 ----------
 function petLine() {
   if (fx.say) return t(`pet.say.${fx.say}`);
-  return t(isGrown() ? 'pet.say.grown' : bagEmpty() ? 'pet.say.none' : `pet.say.${stage()}`);
+  return t(isGrown() ? 'pet.say.grown' : bagEmpty() ? 'pet.say.none' : read(TOUCHED, false) ? `pet.say.${stage()}` : 'pet.say.touch');
+}
+const TOUCHED = 'pet_touched'; // 這台瀏覽器摸過牠了：不用再提示可以摸
+// 疊在熊貓身上的按鈕：場景是一張畫布，沒有這個就點不到，也不能用鍵盤
+function patButton(name) {
+  const { h, scale } = SCENES.pet, [bw, bh] = BODY[stage()];
+  return `<button type="button" class="pat" data-action="pet-touch" aria-label="${esc(t('pet.touch', { name }))}" style="width:${bw * scale}px;height:${bh * scale}px;bottom:${(h - GROUND) * scale}px"></button>`;
 }
 function petView() {
   const { pet, bag, goal } = petHome();
   const kind = kindName();
   const small = stage() < 2;
-  return U.page(`${U.scene('pet', { label: `${pet.name}${t('fmt.paren', { x: kind })}`, inner: `${U.head(pet.name, { sub: kind })}<p class="say pix" id="pet-say" style="right:calc(50% ${small ? '- 36px' : '+ 34px'});top:${[82, 78, 66, 66][stage()]}px">${U.lines(petLine())}</p>` })}
+  return U.page(`${U.scene('pet', { label: `${pet.name}${t('fmt.paren', { x: kind })}`, inner: `${U.head(pet.name, { sub: kind })}<p class="say pix" id="pet-say" style="right:calc(50% ${small ? '- 36px' : '+ 34px'});top:${[82, 78, 66, 66][stage()]}px">${U.lines(petLine())}</p>${patButton(pet.name)}` })}
     ${growthBar(pet, goal, kind)}
     ${isGrown() ? `<form class="paper done" data-form="pet-adopt" novalidate><h2 class="pix">${esc(t('pet.grown_title', { name: pet.name }))}</h2><p>${esc(t('pet.grown_lead'))}</p>
       ${nameField(t('pet.new_name'), t(petHome().garden.length % 2 ? 'pet.name_1' : 'pet.name_2'))}<button type="submit" class="btn">${esc(t('pet.move'))}</button></form>` : ''}
@@ -66,23 +76,38 @@ function garden() {
 
 // ---------- 動作 ----------
 // 餵食後只重畫這一頁，不用再問後端（js/pet.js 會照順序告訴它）
+// 手上還拿著飼料時先不要重畫：按著的按鈕會被換掉，放開再補
+let stale = false;
 function redraw() {
   if (location.hash !== '#pet' || !petHome()?.pet) return;
-  const food = document.activeElement?.dataset.food;
+  if (busy()) { stale = true; return; }
+  stale = false;
+  const focused = focusKey();
   document.getElementById('app').innerHTML = petView();
-  if (food) document.querySelector(`[data-food="${food}"]`)?.focus({ preventScroll: true });
+  restoreFocus(focused);
   paint();
+}
+// 只換對話框裡的字
+function speak() {
+  const el = document.getElementById('pet-say');
+  if (el && petHome()?.pet) el.innerHTML = U.lines(petLine());
 }
 let later;
 function sayFor(word, ms) {
   fx.say = word;
   clearTimeout(later);
-  later = setTimeout(() => { fx.say = null; fx.plus = false; redraw(); }, ms);
+  later = setTimeout(() => {
+    const fed = fx.plus;
+    fx.say = null;
+    fx.plus = false;
+    if (fed) redraw(); else speak();
+  }, ms);
 }
-actions['pet-feed'] = (d) => {
+// 餵一份。回傳牠吃了沒
+function give(food) {
   const before = stage();
-  const result = feed(d.food, (err) => { toast(err.message || String(err)); redraw(); });
-  if (result === 'empty' || result === 'grown') return;
+  const result = feed(food, (err) => { toast(err.message || String(err)); redraw(); });
+  if (result === 'empty' || result === 'grown') return false;
   if (result === 'full') {
     fx.no = 8;
     sayFor('full', 2600);
@@ -90,10 +115,63 @@ actions['pet-feed'] = (d) => {
   } else {
     fx.plus = true;
     sayFor('yum', EAT * 110 + (stage() > before ? 2200 : 700));
-    announce(t('pet.fed', { food: t(`pet.food.${d.food}`), percent: percentText(percent()) }));
+    announce(t('pet.fed', { food: t(`pet.food.${food}`), percent: percentText(percent()) }));
   }
   redraw();
+  return result === 'ok';
+}
+// 點一下（或按鍵盤）：飼料自己飛過去
+actions['pet-feed'] = (d) => {
+  const from = inBag(d.food);
+  if (give(d.food) && from) toss(d.food, from);
 };
+
+// ---------- 摸牠 ----------
+// 摸到哪裡 → 反應（pixel/scenes.js 的 ACTS）；每一種有兩句話輪流說
+const REACT = { head: 'pat', belly: 'laugh', feet: 'hop', baby: 'stir' };
+const said = {};
+// spot：愛心從場景的哪一格冒出來
+function answer(where, word, { spot = null, ms = 1900 } = {}) {
+  const again = fx.say === word; // 還在摸：同一句話不用再唸一次
+  react(where);
+  if (spot) fx.hearts.push({ ...spot, t: 0 });
+  if (still.matches) settle(); // 關掉動畫：只說話
+  sayFor(word, ms);
+  if (again) return;
+  speak();
+  announce(t(`pet.say.${word}`).replace('\n', ' '));
+  if (!read(TOUCHED, false)) write(TOUCHED, true);
+}
+let pokes = [];
+actions['pet-touch'] = (_, el, ev) => {
+  if (fx.eat || fx.grow || fx.act?.name === 'sulk') return; // 正在吃、正在長大、正在生氣
+  const box = el.getBoundingClientRect();
+  const keyboard = !ev.detail; // 用鍵盤按的沒有位置：摸頭
+  const x = keyboard ? box.left + box.width * 0.75 : ev.clientX;
+  const y = keyboard ? box.top + box.height * 0.3 : ev.clientY;
+  pokes = [...pokes, ev.timeStamp].slice(-10);
+  if (stage() && tooMuch(pokes)) { pokes = []; answer('sulk', 'sulk', { ms: 3500 }); return; }
+  const zone = stage() ? zoneOf((y - box.top) / box.height) : 'baby';
+  said[zone] = (said[zone] ?? 0) % 2 + 1;
+  answer(REACT[zone], `${zone}${said[zone]}`, { spot: spotAt(x, y) });
+};
+startPlay({
+  give,
+  // 飼料靠近嘴邊、又拿走
+  aim(near) {
+    if (fx.eat) return;
+    fx.act = null;
+    fx.plus = false;
+    fx.say = near && !isFull() ? 'aim' : null;
+    clearTimeout(later);
+    speak();
+  },
+  // 來回摸：一直舒服，愛心跟著手
+  stroke(spot) {
+    if (!fx.eat && !fx.grow) answer(stage() ? 'pat' : 'stir', 'stroke', { spot, ms: 1600 });
+  },
+  end() { if (stale) redraw(); else if (fx.say === 'aim') { fx.say = null; speak(); } },
+});
 const readName = (fd, form) => {
   const name = String(fd.get('name') || '').trim();
   if (!name) U.fieldError(form, 'name', t('pet.need_name'));

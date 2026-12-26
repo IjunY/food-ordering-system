@@ -280,6 +280,11 @@ Our own drawing: white, with large eye patches that nearly touch, black ears and
 ### Growth bar and food
 The bar shows the percentage, light yellow for what is possible this week, and a pin for the week of the semester. The three foods are yellow buttons with the number left; when the panda is full they are grey and the page says why. Feeding plays about two seconds of animation and "+0.4%" floats up from the bar.
 
+A food is dragged from the bag to the panda, or flicked towards it; tapping the button does the same, so dragging is never the only way. While it is held, its icon follows the finger (above it, so it stays visible) at the size of the scene's pixels, the button keeps a pale copy, and the panda looks at it and opens its mouth when it is close. Dropped anywhere else, or when the panda is full, it goes back to the bag.
+
+### Playing with the panda
+On the pet page the panda itself is a button. Patting the head, tickling the belly and tapping the feet each have their own movement and two short lines; stroking it leaves small hearts behind the finger; too many quick pokes and it lies down for a moment. It is only for fun: it never changes the growth, and nothing the student needs is said only there. The first time, the panda says 「摸摸看。」 / "Pet me.".
+
 ### Garden
 Pandas that finished stand together in a small scene on the pet page, each with its name, what it grew into and the date.
 
@@ -290,7 +295,7 @@ Five tabs of 62px with a drawn icon and a word; the current one is yellow. A red
 The dietary filter comes as a cream sheet from the bottom. A dialog is a white paper in the middle, for questions that need an answer. A message is a small ink paper above the tabs for a few seconds; during the tour it is at the top.
 
 ### Motion
-Scenes move about nine times a second (110ms), in whole pixels. Page elements do not fade or slide. With `prefers-reduced-motion` all scenes stand still and the panda jumps straight to the result.
+Scenes move about nine times a second (110ms), in whole pixels. Page elements do not fade or slide; the one thing that flies across the page is food on its way to the panda. With `prefers-reduced-motion` all scenes stand still and the panda jumps straight to the result.
 
 ## Do's and Don'ts
 

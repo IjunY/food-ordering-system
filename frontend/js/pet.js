@@ -61,9 +61,12 @@ export const feedText = (feed) => Object.entries(feed).map(([k, n]) => t(`pet.po
 export const givesFood = () => !inPractice();
 
 // ---------- 動畫 ----------
-export const EAT = 17; // 吃一口的長度（格）：東西掉下來、咬三口、開心
+export const EAT = 17; // 吃一口的長度（格）：張嘴等東西飛過來、咬三口、開心
+export const CATCH = 6; // 其中張嘴等的長度（飛過來的飼料由 js/petplay.js 畫）
 // 正在播的：吃東西、長大、搖頭、揮手各剩幾格；from＝長大前的樣子；say＝暫時說的話；plus＝飄起來的「+0.4%」
-export const fx = { eat: 0, food: null, grow: 0, from: null, no: 0, hi: 0, say: null, plus: false };
+// 跟牠玩（js/petplay.js）：hold＝手上拿著飼料 { near: 到嘴邊了, side: 在牠的左邊 -1 或右邊 1 }；
+// act＝被摸的反應 { name, left: 剩幾格 }；hearts＝飄起來的愛心 [{ x, y, t: 第幾格 }]
+export const fx = { eat: 0, food: null, grow: 0, from: null, no: 0, hi: 0, say: null, plus: false, hold: null, act: null, hearts: [] };
 
 // ---------- 餵食 ----------
 let queue = Promise.resolve(); // 連續按的時候照順序一個一個送出
@@ -83,7 +86,7 @@ export function feed(kind, failed) {
   if (!p.form && p.grown * 100 >= STEPS[2] * h.goal) p.form = favourite();
   if (!fx.eat) fx.grow = 0; // 再餵一次就不用等長大的動畫播完
   if (stage() > before.stage) { fx.from = before; fx.grow = 20; }
-  Object.assign(fx, { food: FOODS[kind], eat: EAT, no: 0 });
+  Object.assign(fx, { food: FOODS[kind], eat: EAT, no: 0, act: null });
   waiting++;
   queue = queue.then(() => api.pet.feed(kind)).then((next) => {
     // 後面還有沒回來的，這份已經舊了

@@ -11,6 +11,7 @@ export const G = {
   leg: ['............', '.....kkkkk..', '...kkoobbbk.', '..koooobbbk.', '..kooobbbbk.', '..kobbbbbnk.', '..kbbbbbnk..', '...kbbnkk...', '..kwkkk.....', '.kwwk.......', '.kwk........', '..k.........'],
   wok: ['....y.......', '.g....o..g..', '...w.y..w...', '..y.w.g.y...', 'kkkkkkkkkk..', 'kywgywowykkk', 'kwywowywwkbb', 'kssssssssk..', '.kssssssk...', '..kkkkkk....', '............', '............'],
   heart: ['............', '..kk...kk...', '.krrk.krrk..', 'krwrrkrrrrk.', 'krrrrrrrrrk.', '.krrrrrrrk..', '..krrrrrk...', '...krrrk....', '....krk.....', '.....k......', '............', '............'],
+  love: ['.kk.kk.', 'krrkrrk', 'krwrrrk', '.krrrk.', '..krk..', '...k...'], // 小愛心：只畫在場景裡，不是介面圖示
   stall: ['............', '.kkkkkkkkkk.', '.kk..kk..kk.', '.kk..kk..kk.', '.kk..kk..kk.', '..kkk..kkk..', '.k........k.', '.k.kkkkkk.k.', '.k.k....k.k.', '.k.kkkkkk.k.', '.k........k.', '.kkkkkkkkkk.'],
   cart: ['............', 'kkk.........', '..k.........', '..kkkkkkkkkk', '..k........k', '..kk......kk', '...k......k.', '...kkkkkkkk.', '............', '...kk...kk..', '...kk...kk..', '............'],
   receipt: ['.kkkkkkkkkk.', '.k........k.', '.k.kkkkkk.k.', '.k........k.', '.k.kkkk...k.', '.k........k.', '.k.kkkkkk.k.', '.k........k.', '.k........k.', '.k.kk..kk.k.', '.kk..kk..kk.', '............'],
