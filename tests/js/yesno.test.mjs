@@ -1,7 +1,7 @@
 // 語音模式裡「好」和「不要」的判斷（frontend/js/yesno.js）。跑法：node --test tests/js/*.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { meansAll, payWay, yesOrNo, wantsToStop, wantsAgain } from '../../frontend/js/yesno.js';
+import { meansAll, payWay, yesOrNo, wantsToStop, wantsAgain, wantsReading } from '../../frontend/js/yesno.js';
 
 const all = (list, want, ...more) => list.forEach((s) => assert.equal(yesOrNo(s, ...more), want, s));
 
@@ -82,6 +82,12 @@ test('好幾家一起回答', () => {
   all(['都好貴', '全部多少錢', '兩個便當'], null);
   ['都送出', '好，都送出', '兩張都要', 'send both', 'both'].forEach((s) => assert.ok(meansAll(s), s));
   ['送出', '好', '兩份', '我都可以吃', 'allergy'].forEach((s) => assert.ok(!meansAll(s), s));
+});
+
+test('要不要全部唸出來', () => {
+  ['唸出來', '全部唸出來', '念給我聽', '幫我唸出來', 'read it aloud', 'read everything out loud'].forEach((s) => assert.equal(wantsReading(s), true, s));
+  ['不用唸了', '不要唸出來', '別再唸了', "don't read it out", 'stop reading'].forEach((s) => assert.equal(wantsReading(s), false, s));
+  ['不要', '好', '唸書吃什麼', '不要辣', '再說一次', '紀念品'].forEach((s) => assert.equal(wantsReading(s), null, s));
 });
 
 test('結束語音、再說一次', () => {

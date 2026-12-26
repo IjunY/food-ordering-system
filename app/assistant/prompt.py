@@ -420,16 +420,30 @@ the language of that message, "say": "", "answer": "yes"}}; if it says no or not
 "no". (In a language the app does not speak, "say" is a few words like "on it".) A question, a \
 doubt, a change or anything else is not an answer: respond to it as usual, without "answer"."""
 
-VOICE = """
-
-# The last message was spoken
+READ_OUT = """\
 They have their hands full: they only hear "say", and they answer by voice.
 - Everything they need is in "say", worded to be heard. When there is a choice, name at most \
 three dishes with their prices in the sentence, and leave out show_items. Up to about 60 Chinese \
 characters. Write 110 元, not $110. No quick_replies.
 - What you propose (checkout, pay, cancel, a group to join, leave, send or call off), the app \
 itself reads back after your words, and asks whether to go ahead. So "say" is only a few words \
-then, like 好，加一杯紅茶 (in English: OK, one black tea).{ears}
+then, like 好，加一杯紅茶 (in English: OK, one black tea)."""
+
+ON_SCREEN = """\
+They talk with you while they look at the screen. It shows "say" and the cards as always, and \
+"say" is also spoken.
+- So "say" is one short sentence, the way someone across the table would answer, up to about 25 \
+Chinese characters. Never list dishes, stalls, prices or waits in it: whatever there is to choose \
+from goes in show_items or show_vendors, and the sentence only says what they are or which one \
+you would take. Write 110 元, not $110.
+- What you propose (checkout, pay, cancel, a group to join, leave, send or call off), the app \
+shows, and asks whether to go ahead. So "say" is only a few words then, like 好，加一杯紅茶 (in \
+English: OK, one black tea)."""
+
+VOICE = """
+
+# The last message was spoken
+{how}{ears}
 - Speech recognition mixes up words that sound alike, can lose the first sound of a sentence, \
 and does worse with an accent. Many in Taiwan say ㄓㄔㄕ as ㄗㄘㄙ (十 四, 吃 疵), ㄈ as ㄏ (飯 換, \
 付 戶), ㄋ as ㄌ (牛 流, 奶 來), ㄖ as ㄌ (肉 漏, 熱 樂), and mix ㄢ ㄤ, ㄣ ㄥ and ㄩ ㄧ (冰 賓, 魚 移); \
@@ -480,6 +494,7 @@ def build(
     messages: Sequence[ChatMessage],
     asked: str | None = None,
     voice: bool = False,
+    read_out: bool = True,
     guesses: Sequence[str] = (),
     also: Sequence[str] = (),
 ) -> str:
@@ -489,6 +504,7 @@ def build(
     if voice:
         others = " / ".join(guesses)
         about_this += VOICE.format(
+            how=READ_OUT if read_out else ON_SCREEN,
             guesses=f"Its other guesses for this one: {others}" if others else "",
             ears=EARS.format(also=" / ".join(also)) if also else "",
         )

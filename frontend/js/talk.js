@@ -4,16 +4,19 @@
 // 這裡只管輪流說話。怎麼回答、哪些事要先問過在 pages/chat.js 和 confirm.js，聽和唸在 voice.js。
 // 要唸的東西都是 [{ text, lang }]：一段一種語言，助理說日文、App 自己的問句是英文也唸得對。
 import { t } from './i18n.js';
-import { actions, toast } from './router.js';
+import { actions, inputs, toast } from './router.js';
 import { esc } from './components.js';
-import { icon } from './parts.js';
+import { icon, option } from './parts.js';
+import { read, write } from './store.js';
 import * as V from './voice.js';
-import { wantsToStop, wantsAgain } from './yesno.js';
+import { wantsToStop, wantsAgain, wantsReading } from './yesno.js';
 
 export const { canTalk } = V;
 export const talking = () => V.voiceState() !== 'off';
+// 平常看著畫面說話：只唸一句短的，餐點、金額看卡片。打開「全部唸出來」才整份唸完（手和眼睛都沒空的時候），選了會記住
+export const readsAll = () => talking() && read('read_aloud', false);
 
-let chat = null; // pages/chat.js 給的：{ respond(聽到的, { early, asked, whole, onText }) → 要唸的, cut()（有人插話）, remind() → 還沒回答的問句, langs() → 要聽哪些語言 }
+let chat = null; // pages/chat.js 給的：{ respond(聽到的, { early, asked, whole, onText }) → 要唸的, cut()（有人插話）, remind() → 還沒回答的問句, readAll() → 最新的回答從頭到尾, langs() → 要聽哪些語言 }
 let last = []; // 最後唸的那段（「再說一次」）
 let unsaid = null; // 還沒唸出來的：瀏覽器要先點一下才准出聲
 let words = ''; // 聽到一半的字
@@ -51,6 +54,13 @@ async function hear(said, more) {
   const mine = ++turn;
   const over = () => mine !== turn; // 等的時候結束了，或點了畫面上的東西：這一輪不用再說話
   if (wantsToStop(said[0].text)) { stopTalking(); return; }
+  const reading = wantsReading(said[0].text);
+  if (reading !== null) {
+    write('read_aloud', reading);
+    const parts = reading ? await chat.readAll() : [];
+    if (!over()) await say(parts);
+    return;
+  }
   if (wantsAgain(said[0].text) && last.length) { await say(last); return; }
   // 第一句一寫好就先唸，不用等整個回答（後面是餐點、店家這些資料，要再一兩秒）。問句不先唸：有時候 App 會自己問
   let first = '';
@@ -107,7 +117,8 @@ function barInner() {
       <span><b>${esc(hearing ? words : t(LABEL[state] ?? 'voice.waiting'))}</b><small>${esc(t(state === 'waiting' && hearing ? 'voice.waiting' : `voice.hint_${['speaking', 'waiting'].includes(state) && V.canCutIn() ? 'cut' : state === 'speaking' ? 'skip' : state === 'resting' ? 'wake' : words ? 'send' : 'stop'}`))}</small></span></button>
     <button type="button" class="btn alt" data-action="voice-stop">${esc(t('voice.stop'))}</button>`;
 }
-export const talkBar = () => `<div class="ask talkbar" id="voice-bar" data-state="${V.voiceState()}"${talking() ? '' : ' hidden'}>${talking() ? barInner() : ''}</div>`;
+export const talkBar = () => `<div class="ask talkbar" id="voice-bar" data-state="${V.voiceState()}"${talking() ? '' : ' hidden'}><div class="turn">${talking() ? barInner() : ''}</div>
+    ${option({ type: 'checkbox', id: 'read-aloud', name: 'read-aloud', value: '1', on: read('read_aloud', false), text: esc(t('voice.read_all')), input: 'read-aloud' })}</div>`;
 function showBar() {
   const bar = document.getElementById('voice-bar');
   if (!bar) return;
@@ -116,10 +127,18 @@ function showBar() {
   bar.hidden = !on;
   bar.dataset.state = V.voiceState();
   const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.action : null;
-  bar.innerHTML = on ? barInner() : '';
+  bar.querySelector('.turn').innerHTML = on ? barInner() : '';
+  document.getElementById('read-aloud').checked = read('read_aloud', false); // 也可以用說的開關
   if (focused) (bar.querySelector(`[data-action="${focused}"]`) ?? document.getElementById('chat-mic'))?.focus({ preventScroll: true });
 }
 actions['voice-stop'] = stopTalking;
+// 打開：最新的回答馬上從頭唸。對方正在說、還在想的時候不打斷，下一個回答再開始。關掉：不唸了，換他說
+inputs['read-aloud'] = (el) => {
+  write('read_aloud', el.checked);
+  const state = V.voiceState();
+  if (!el.checked && state === 'speaking') V.hush();
+  if (el.checked && (state === 'speaking' || (state === 'listening' && !words))) doInstead(chat.readAll).catch(broken);
+};
 // 手邊方便的時候也可以點：正在說就跳過，正在聽就不等了直接送出，休息了就再開始聽
 actions['voice-main'] = () => {
   const state = V.voiceState();

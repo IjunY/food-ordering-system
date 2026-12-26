@@ -654,6 +654,7 @@ def answer(
             messages=request.messages,
             asked=request.asked,
             voice=request.voice,
+            read_out=request.read_out,
             guesses=request.guesses,
             also=request.also,
         )

@@ -292,8 +292,8 @@ a.say:hover::before, a.say:hover::after { background: var(--room); }
 .ways + .hint { margin: -10px var(--gut) 22px; color: var(--ink); }
 .ways .opt { margin-inline: 3px; }
 .ways .opt > span { min-height: 50px; }
-.ways .opt > span::before, .who .opt > span::before { content: ""; width: 12px; height: 12px; margin-inline-end: 12px; flex: none; box-shadow: 0 0 0 3px var(--ink); }
-.ways .opt input:checked + span::before, .who .opt input:checked + span::before { background: var(--sun); box-shadow: 0 0 0 3px #fff; }
+.ways .opt > span::before, .who .opt > span::before, .talkbar .opt > span::before { content: ""; width: 12px; height: 12px; margin-inline-end: 12px; flex: none; box-shadow: 0 0 0 3px var(--ink); }
+.ways .opt input:checked + span::before, .who .opt input:checked + span::before, .talkbar .opt input:checked + span::before { background: var(--sun); box-shadow: 0 0 0 3px #fff; }
 .band { padding: 14px 20px 15px; background: var(--sun); display: flex; flex-direction: column; gap: 2px; box-shadow: 0 -3px 0 var(--ink), 0 3px 0 var(--ink); position: relative; }
 .band h2 { font-size: 36px; font-weight: 400; }
 .band p { font-size: 16px; font-weight: 600; }
@@ -431,7 +431,9 @@ a.say:hover::before, a.say:hover::after { background: var(--room); }
 @keyframes dots { 0%, 100% { opacity: 1; } 34% { opacity: .25; } }
 .ask { padding: 13px 22px 14px; background: var(--paper); border-top: 3px solid var(--ink); }
 /* 用說的時候換成這一條：聽到什麼、現在輪到誰 */
-.talkbar { display: flex; align-items: center; gap: 15px; padding-block: 12px 13px; }
+.talkbar { padding-block: 12px 13px; }
+.talkbar .turn { display: flex; align-items: center; gap: 15px; }
+.talkbar .opt { width: fit-content; margin: 11px 3px 3px; }
 .hear { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 50px; }
 .hear > span:last-child { flex: 1; }
 .hear b, .hear small { display: block; --lh: 1.35; }

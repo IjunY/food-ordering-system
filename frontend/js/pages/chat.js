@@ -4,16 +4,16 @@
 // 加入別人的團，都要對方先點頭（confirm.js）；打字、點按鈕、用說的（talk.js）走同一條路，就是這裡的 respond。
 // 購物車跟其他頁是同一台，在哪一頁改都一樣。對話存在哪裡、用什麼語言見 chat.js，卡片的樣子見 chatcards.js。
 import { api } from '../api.js';
-import { t, getLang, loadPhrases } from '../i18n.js';
+import { t, getLang, inLang, loadPhrases } from '../i18n.js';
 import { cart, groupPickup, inPractice, read, remove, session } from '../store.js';
 import { actions, forms, inputs, redirect, poll, toast, announce, confirmDialog, focusKey, restoreFocus } from '../router.js';
 import * as C from '../components.js';
 import * as U from '../parts.js';
 import { petName, warmPet } from '../pet.js';
-import { stall, chosenOf, withDefaults } from '../stalls.js';
+import { stall, knownStall, chosenOf, withDefaults } from '../stalls.js';
 import { loadPayMethods, lastPay, methodOf, wayOf, unpaid } from '../pay.js';
 import { openDish, MAX_QTY } from '../dishdialog.js';
-import { canTalk, talking, startTalking, doInstead, talkBar, tell } from '../talk.js';
+import { canTalk, talking, readsAll, startTalking, doInstead, talkBar, tell } from '../talk.js';
 import { doubts, meansAll } from '../yesno.js';
 import { chat, load, save, push, say, drop, seen, stageOf, stillMine, appLang, inChat, followTongue, errorText, orderOf, keepOrder, freshOrder, loadFor } from '../chat.js';
 import { logHtml } from '../chatcards.js';
@@ -102,7 +102,17 @@ function waiting() {
   return chat.busy;
 }
 // 一則訊息要唸出來的：AI 的話，和 App 接著問的那句（兩個的語言可能不一樣，見 chat.js 的 appLang）
-const partsOf = (m) => [{ text: m.text, lang: m.tongue ?? m.lang }, { text: m.tail, lang: m.lang }].filter((p) => p.text);
+// 全部唸出來的時候，看著畫面回答的那種（brief）還要加上卡片裡列的
+const partsOf = (m) => [
+  { text: m.text, lang: m.tongue ?? m.lang },
+  { text: readsAll() && m.brief ? inLang(m.lang, () => listed(m)) : '', lang: m.lang },
+  { text: m.tail, lang: m.lang },
+].filter((p) => p.text);
+function listed(m) {
+  const dish = ({ id, rid }) => { const s = knownStall(rid); const x = s?.items.get(id); return x && [x.name, s.r.name, money(x.price)]; };
+  const place = (rid) => { const s = knownStall(rid); return s && [s.r.name, U.waitText(s.r)]; };
+  return [...(m.items ?? []).map(dish), ...(m.stalls ?? []).slice(0, 6).map(place)].filter(Boolean).map((x) => x.join(t('chat.comma'))).join('\n');
+}
 
 // 對方說了一句話。said：聽到的，比較可能的在前（ears.js）；打字的就一份。
 // spoken：是聽來的，可能聽錯；early：一開始聽就有字，開頭可能沒收到；onText：回答寫到哪了。回傳要唸出來的
@@ -157,13 +167,14 @@ let asking = null; // 正在問 AI：可以停掉的那個開關
 async function ask({ said = [], spoken = false, asks = [], onText = null } = {}) {
   chat.busy = true;
   const { owner } = chat;
+  const brief = talking() && !readsAll();
   const [q] = asks;
   const [first, ...rest] = said;
   const history = chat.messages.filter((m) => !m.failed).slice(-SENT)
     .map((m) => ({ role: m.role, text: [m.text, m.tail].filter(Boolean).join('\n').slice(0, 2000), items: (m.items ?? []).map((i) => Number(i.id)), groups: m.groups ?? [] }));
   const lines = cart.get().stores.flatMap((g) => g.items);
   const question = chat.messages.at(-1);
-  const reply_ = push({ role: 'assistant', text: '', pending: true });
+  const reply_ = push({ role: 'assistant', text: '', pending: true, brief });
   const stop = new AbortController();
   asking = stop;
   let parts = [];
@@ -173,7 +184,7 @@ async function ask({ said = [], spoken = false, asks = [], onText = null } = {})
       messages: history,
       cart: lines.filter((l) => Number.isInteger(Number(l.menu_item_id)))
         .map((l) => ({ line_id: l.line_id, item_id: Number(l.menu_item_id), quantity: l.qty, option_ids: l.option_ids ?? [], note: l.note ?? '' })),
-      lang: chat.tongue, asked: q ? shortOf(q) : null, voice: talking(),
+      lang: chat.tongue, asked: q ? shortOf(q) : null, voice: talking(), read_out: !brief,
       guesses: spoken ? first.guesses : [], also: spoken ? rest.flatMap((s) => [s.text, ...s.guesses]).slice(0, 6) : [],
     }, (text, lang) => {
       reply_.text = text;
@@ -393,6 +404,14 @@ const voice = {
     return respond(said, { ...more, spoken: true });
   },
   cut: () => { api.assistantEnabled(); }, // 有人插話：後端先準備好下一個，等等回答才快
+  // 打開「全部唸出來」：最新的回答從頭唸，還沒送出的訂單每一道都唸
+  async readAll() {
+    while (chat.busy) await new Promise((r) => setTimeout(r, 50)); // 還在回答：等它答完
+    forgetReadOut();
+    unanswered();
+    const m = chat.messages.at(-1);
+    return m?.role === 'assistant' ? partsOf(m) : [];
+  },
   // 對話現在的語言先聽；中文、英文都聽（voice.js 決定能不能一起）
   langs: () => [chat.tongue, 'zh', 'en'],
   // 沒回答：再問一次，只問這一次
@@ -537,7 +556,7 @@ function groupNews(g, stage) {
   if (g.is_host) return null;
   if (stage === 'cancelled') return t('chat.g_cancelled', facts);
   // 要給開團的人多少，卡片上有；用聽的才說
-  const owes = talking() && me?.subtotal && !me.paid_back;
+  const owes = readsAll() && me?.subtotal && !me.paid_back;
   return stage === 'sent' && me ? t('chat.g_sent', facts) + (owes ? t('chat.g_owe', { host: g.host_name, price: money(me.subtotal) }) : '') : null;
 }
 // 做好了、被取消了、團購送出了：在對話裡說一聲。看過的狀態跟對話一起存，
