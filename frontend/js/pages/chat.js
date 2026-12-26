@@ -506,10 +506,19 @@ export const backFromPayment = (page, paid) => async (params) => {
   if (back?.oid !== oid || !(await canChat())) return page(params);
   remove('pay_back');
   load();
-  const asks = [...(paid ? [] : [{ kind: 'pay', oid, code: back.code, pay: wayFor('online') }]), ...(back.asks ?? [])];
-  await Promise.all([freshOrder(oid), back.code && loadGroup(back.code), loadPayMethods(), loadFor([{ asks }])]);
+  const later = back.asks ?? [];
+  await Promise.all([freshOrder(oid), back.code && loadGroup(back.code), loadPayMethods(), loadFor([{ asks: later }])]);
+  // 去付款的時候訂單被取消了（放太久、店家拒單）：說取消了，不再問要不要付
+  const lost = orderOf(oid)?.status === 'cancelled';
+  // 有哪些付款方式要先拿到才能算 wayFor，不然會變成取餐時付
+  const asks = [...(paid || lost ? [] : [{ kind: 'pay', oid, code: back.code, pay: wayFor('online') }]), ...later];
   let m = chat.messages.at(-1);
-  const text = inChat(() => t(paid ? 'chat.paid' : 'chat.pay_failed'));
+  const text = inChat(() => (lost ? orderNews(orderOf(oid)) : t(paid ? 'chat.paid' : 'chat.pay_failed')));
+  // 已經說了，tellNews 不用再說一次
+  if (lost) {
+    chat.seen[oid] = 'cancelled';
+    if (knownGroup(back.code)) seen(back.code);
+  }
   // 「訂單建好了」那句：換成結果就好
   if (m?.role === 'assistant' && (back.code ? m.groups : m.orders)?.includes(back.code ?? oid)) Object.assign(m, { text, tongue: undefined, at: Date.now() });
   else m = say(text, back.code ? { groups: [back.code] } : { orders: [oid] });

@@ -155,8 +155,11 @@ def test_an_order_the_kitchen_accepted_stays(
     auth_headers: Headers,
     vendor_id: int,
     place: Callable[..., int],
+    add_payment: Callable[..., None],
 ) -> None:
     order_id = place()
+    started, ends = timedelta(minutes=60), timedelta(minutes=-45)
+    add_payment(order_id, PaymentStatus.PAID, started, ends)
     staff = auth_headers("staff01", UserRole.STAFF, vendor_id=vendor_id)
     response = client.patch(
         f"/api/orders/{order_id}/status", json={"status": "preparing"}, headers=staff

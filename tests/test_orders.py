@@ -9,6 +9,8 @@ from app.core.errors import BadRequestError
 from app.orders import repo
 from app.orders.models import Order
 from app.orders.pickup import check_pickup_time
+from app.payments.models import Payment
+from app.payments.states import PaymentMethod, PaymentStatus
 
 Headers = Callable[..., dict[str, str]]
 TAIWAN = timezone(timedelta(hours=8))
@@ -87,6 +89,16 @@ def place(client: TestClient, headers: dict[str, str], *lines: tuple[int, int]) 
         headers=headers,
     )
     assert response.status_code == 201, response.text
+    return response.json()
+
+
+def place_at_counter(
+    client: TestClient, headers: dict[str, str], *lines: tuple[int, int]
+) -> dict:
+    """An order the kitchen can start on: it will be paid when it is picked up."""
+    order = place(client, headers, *lines)
+    response = client.post(f"/api/orders/{order['id']}/pay-at-pickup", headers=headers)
+    assert response.status_code == 200, response.text
     return response.json()
 
 
@@ -392,7 +404,7 @@ def test_list_can_filter_by_status(
     staff: dict[str, str],
     menu: dict[str, int],
 ) -> None:
-    first = place(client, customer, (menu["noodles"], 1))
+    first = place_at_counter(client, customer, (menu["noodles"], 1))
     second = place(client, customer, (menu["tea"], 1))
     assert set_status(client, staff, first["id"], "preparing").status_code == 200
 
@@ -413,7 +425,7 @@ def test_board_asks_only_for_unfinished_orders(
     menu: dict[str, int],
 ) -> None:
     orders = {
-        status: place(client, customer, (menu["noodles"], 1))["id"]
+        status: place_at_counter(client, customer, (menu["noodles"], 1))["id"]
         for status in ("confirming", "preparing", "ready", "picked up", "cancelled")
     }
     steps = {
@@ -446,7 +458,7 @@ def test_vendor_sees_how_many_orders_it_got_today(
     menu: dict[str, int],
 ) -> None:
     waiting = place(client, customer, (menu["noodles"], 1))
-    finished = place(client, customer, (menu["noodles"], 1))
+    finished = place_at_counter(client, customer, (menu["noodles"], 1))
     cancelled = place(client, customer, (menu["noodles"], 1))
     yesterday = place(client, customer, (menu["noodles"], 1))
     place(client, customer, (menu["tea"], 1))  # another vendor's
@@ -474,7 +486,7 @@ def test_staff_moves_an_order_through_to_pick_up(
     staff: dict[str, str],
     menu: dict[str, int],
 ) -> None:
-    order = place(client, customer, (menu["noodles"], 1))
+    order = place_at_counter(client, customer, (menu["noodles"], 1))
 
     for status in ("preparing", "ready", "picked up"):
         response = set_status(client, staff, order["id"], status)
@@ -492,7 +504,7 @@ def test_status_cannot_skip_or_go_backwards(
     staff: dict[str, str],
     menu: dict[str, int],
 ) -> None:
-    order = place(client, customer, (menu["noodles"], 1))
+    order = place_at_counter(client, customer, (menu["noodles"], 1))
 
     assert set_status(client, staff, order["id"], "ready").status_code == 409
     assert set_status(client, staff, order["id"], "picked up").status_code == 409
@@ -512,7 +524,7 @@ def test_each_status_change_records_its_time(
     staff: dict[str, str],
     menu: dict[str, int],
 ) -> None:
-    order = place(client, customer, (menu["noodles"], 1))
+    order = place_at_counter(client, customer, (menu["noodles"], 1))
     assert _times(order) == (None, None, None)
 
     before = datetime.now(UTC)
@@ -546,7 +558,7 @@ def test_rejected_status_change_records_no_time(
     staff: dict[str, str],
     menu: dict[str, int],
 ) -> None:
-    order = place(client, customer, (menu["noodles"], 1))
+    order = place_at_counter(client, customer, (menu["noodles"], 1))
     url = f"/api/orders/{order['id']}"
 
     assert set_status(client, staff, order["id"], "ready").status_code == 409
@@ -565,13 +577,73 @@ def test_cancelled_order_keeps_the_times_it_has(
     staff: dict[str, str],
     menu: dict[str, int],
 ) -> None:
-    order = place(client, customer, (menu["noodles"], 1))
+    order = place_at_counter(client, customer, (menu["noodles"], 1))
     accepted = set_status(client, staff, order["id"], "preparing").json()
     cancelled = set_status(client, staff, order["id"], "cancelled").json()
 
     assert cancelled["status"] == "cancelled"
     assert _times(cancelled) == _times(accepted)
     assert _times(cancelled)[1:] == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("payment", "expected"),
+    [
+        (None, 409),  # never went to pay
+        (PaymentStatus.PENDING, 409),  # still on the payment page
+        (PaymentStatus.FAILED, 409),
+        (PaymentStatus.EXPIRED, 409),
+        (PaymentStatus.PAID, 200),
+    ],
+)
+def test_the_kitchen_waits_for_an_online_payment(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+    payment: PaymentStatus | None,
+    expected: int,
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    if payment is not None:
+        with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+            session.add(
+                Payment(
+                    order_id=order["id"],
+                    amount=order["total"],
+                    status=payment,
+                    method=PaymentMethod.MOCK,
+                    trade_no=f"test-{order['id']}",
+                    expires_at=datetime.now(UTC) + timedelta(minutes=15),
+                )
+            )
+            session.commit()
+
+    response = set_status(client, staff, order["id"], "preparing")
+    assert response.status_code == expected, response.text
+    now = client.get(f"/api/orders/{order['id']}", headers=customer).json()
+    if expected == 200:
+        assert now["status"] == "preparing"
+    else:
+        assert "not been paid" in response.json()["detail"]
+        assert (now["status"], now["accepted_at"]) == ("confirming", None)
+        # Turning the order down is still possible
+        assert set_status(client, staff, order["id"], "cancelled").status_code == 200
+
+
+def test_the_kitchen_starts_on_an_order_to_pay_at_pickup(
+    client: TestClient,
+    customer: dict[str, str],
+    staff: dict[str, str],
+    menu: dict[str, int],
+) -> None:
+    order = place(client, customer, (menu["noodles"], 1))
+    assert set_status(client, staff, order["id"], "preparing").status_code == 409
+
+    client.post(f"/api/orders/{order['id']}/pay-at-pickup", headers=customer)
+    accepted = set_status(client, staff, order["id"], "preparing")
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["payment_status"] == "unpaid"
 
 
 def test_only_the_vendors_staff_can_change_status(
@@ -616,7 +688,7 @@ def test_cancelling(
     )
 
     # Once the kitchen has started, only staff can cancel
-    started = place(client, customer, (menu["noodles"], 1))
+    started = place_at_counter(client, customer, (menu["noodles"], 1))
     assert set_status(client, staff, started["id"], "preparing").status_code == 200
     assert (
         client.post(f"/api/orders/{started['id']}/cancel", headers=customer).status_code
@@ -782,8 +854,8 @@ def test_customer_chooses_to_pay_at_pickup(
     assert (seen["pay_at_pickup"], seen["payment_status"]) == (True, "unpaid")
 
     # Once the vendor has started, it is too late to change how to pay
-    later = place(client, customer, (menu["dumplings"], 1))
-    set_status(client, staff, later["id"], "preparing")
+    later = place_at_counter(client, customer, (menu["dumplings"], 1))
+    assert set_status(client, staff, later["id"], "preparing").status_code == 200
     assert (
         client.post(
             f"/api/orders/{later['id']}/pay-at-pickup", headers=customer
