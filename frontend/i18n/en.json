@@ -825,6 +825,7 @@
   "way.apple_pay": "Pay with Apple Pay",
   "way.stripe": "Pay by card",
   "way.stripe_apple": "Pay with Apple Pay",
+  "ask.plainly": "If you do, just say “yes”.",
   "ask.of": "{name}: ",
   "ask.send": "{way}. Shall I send it?",
   "ask.open": "{way}. Shall I send it and open the payment page?",

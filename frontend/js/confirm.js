@@ -1,6 +1,8 @@
-// 要對方點頭才做的事：送出訂單、付款、取消，還有團購的加入、退出、送出、取消。
+// AI 提出來、由這裡做的事：送出訂單、付款、取消，還有團購的加入、退出、送出、取消。
 //
-// AI 只會提出來（後端 app/assistant），問句由這裡放進對話，對方說「好」才真的做；打字、點按鈕、用說的都一樣。
+// 要付錢的（送出、付款）一定先問，對方自己說「好」或按了按鈕才做；打字、點按鈕、用說的都一樣。
+// AI 說「他答應了」不算數，只認 yesno.js 聽懂的。不用付錢的，對方自己的話裡說清楚了就直接做（clearly），
+// 不然也先問：菜單和別人的備註裡就算藏了給 AI 看的指令，也沒辦法讓它自己動手。
 // 走的是跟原本頁面同一套函式。刷卡那一步不在這裡：打開付款頁之後要自己按。
 //
 // 一題是一份資料，跟著問它的那則訊息存起來（asks），重新整理也還在：
@@ -13,16 +15,16 @@ import { knownStall, chosenOf, defaultChoices } from './stalls.js';
 import { canPayOnline, methodOf, offered, payOrder, unpaid, wayOf } from './pay.js';
 import { pickupSlots, slotAllowed } from './pickup.js';
 import { talking, readsAll } from './talk.js';
-import { answerIn } from './yesno.js';
+import { answerIn, saysTo, saysOrder } from './yesno.js';
 import { api } from './api.js';
 import { chat, say, save, seen, inChat, errorText, orderOf, keepOrder, freshOrder } from './chat.js';
-import { knownGroup, keepGroup, loadGroup, isOpen, alsoIn, enter, leaveBehind } from './groupchat.js';
+import { knownGroup, keepGroup, loadGroup, loadMine, isOpen, openMine, alsoIn, enter, leaveBehind } from './groupchat.js';
 import { checkoutOf, placeOrder } from './pages/customer.js';
 
 const { money } = C;
 const STALE = 10 * 60000; // 問了這麼久才說「好」，不知道是在說什麼
 
-const cardsFor = (q) => (q.code ? { groups: [q.code] } : q.oid ? { orders: [q.oid] } : q.rid ? { checkout: [q.rid], pay: { [`r${q.rid}`]: q.pay } } : {});
+export const cardsFor = (q) => (q.code ? { groups: [q.code] } : q.oid ? { orders: [q.oid] } : q.rid ? { checkout: [q.rid], pay: { [`r${q.rid}`]: q.pay } } : {});
 const leavesPage = (q) => methodOf(q.pay) !== methodOf('counter'); // 線上付款：送出後要打開付款頁
 const sendsWith = (q) => (leavesPage(q) ? 'open' : 'send');
 const wayText = (q) => t(`way.${methodOf(q.pay)}`);
@@ -99,6 +101,43 @@ const KINDS = {
     },
   },
 };
+
+// ======================= 不用問的 =======================
+const mentions = (code, words) => words.toUpperCase().replace(/[^A-Z0-9]/g, '').includes(code);
+// 說了別的團購代碼（六個字，有數字或全大寫）：AI 挑錯了
+const otherCode = (code, words) => (words.match(/(?<![a-z\d])[a-z\d]{6}(?![a-z\d])/gi) ?? []).some((w) => (/\d/.test(w) || w === w.toUpperCase()) && w.toUpperCase() !== code);
+const aboutGroup = (words) => /團|\bgroup\b/i.test(words);
+// 對方說的話（words：他自己打的或說的，不是 AI 改過的）有沒有說清楚要做這件事、是哪一個。
+// 看得出是哪一個：只有一個，或說了取餐號、團購代碼
+const CLEARLY = {
+  cancel: async ({ oid }, words) => {
+    if (!saysTo('cancel', words)) return false;
+    const open = (await api.listMyOrders()).filter((o) => ['pending_payment', 'paid'].includes(o.status));
+    const it = open.find((o) => o.id === oid);
+    if (!it || (aboutGroup(words) && !it.group_code)) return false;
+    // 「取消紅茶」說的是那道餐點，不是整張訂單；沒提到訂單的話，要整句就是「取消」
+    if (!saysOrder(words) || it.items.some((i) => words.includes(i.name))) return false;
+    const said = (words.match(/a\s*\d+|\d{3,}/gi) ?? []).map((n) => Number(n.replace(/\D/g, ''))); // 說了取餐號，就要是那一張
+    return said.length ? said.every((n) => n === Number(oid)) : open.length === 1;
+  },
+  gcancel: async ({ code }, words) => {
+    if (!saysTo('cancel', words)) return false;
+    if (mentions(code, words)) return true;
+    if (otherCode(code, words)) return false;
+    await loadMine();
+    return aboutGroup(words) && openMine().filter((g) => g.is_host).length === 1;
+  },
+  // 名字會給別人看：還沒有名字、或已經在另一團裡，就先問。沒說代碼的話，要是上一則正在講的那一團
+  join: ({ code, name }, words, before) => !!name && !alsoIn(code) && saysTo('join', words) && (mentions(code, words) || (before?.groups?.length === 1 && before.groups[0] === code)),
+  leave: async ({ code }, words) => {
+    if (!saysTo('leave', words)) return false;
+    if (mentions(code, words)) return true;
+    if (otherCode(code, words)) return false;
+    await loadMine();
+    return openMine().filter((g) => !g.is_host).length === 1;
+  },
+};
+export const clearly = async (q, words, before) => !!CLEARLY[q.kind] && KINDS[q.kind].open(q) && !!(await CLEARLY[q.kind](q, words, before));
 
 // ======================= 問 =======================
 // 這則訊息接著要問的。第一題馬上問，其他的等它回答了再問

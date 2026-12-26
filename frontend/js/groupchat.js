@@ -21,8 +21,9 @@ export const loadMine = async () => (await api.groups.mine()).forEach(keepGroup)
 
 export const myself = (g) => g.members.find((m) => m.is_me);
 export const isOpen = (g) => g?.status === 'open';
+export const openMine = () => Object.values(groups).map(localized).filter((g) => isOpen(g) && g.joined);
 // 除了這一團，現在還在哪一團裡
-export const alsoIn = (code) => Object.values(groups).map(localized).find((g) => g.code !== code && isOpen(g) && g.joined);
+export const alsoIn = (code) => openMine().find((g) => g.code !== code);
 // 還會變的：還在點，或送出了還沒拿到
 export const moving = (g) => isOpen(g) || (g.status === 'submitted' && !!g.order_status && !['picked_up', 'cancelled'].includes(g.order_status));
 export const pickupNo = (oid) => `A${String(oid).padStart(3, '0')}`; // 團員看不到團主的訂單，取餐號自己算（跟 real/api.js 的 toOrder 一樣）

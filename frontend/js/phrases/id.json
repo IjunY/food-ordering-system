@@ -117,6 +117,7 @@
  "way.apple_pay": "Bayar dengan Apple Pay",
  "way.stripe": "Bayar dengan kartu",
  "way.stripe_apple": "Bayar dengan Apple Pay",
+ "ask.plainly": "Kalau mau, cukup bilang “ya”.",
  "ask.of": "{name}: ",
  "ask.send": "{way}. Mau saya kirim?",
  "ask.open": "{way}. Mau saya kirim dan buka halaman pembayarannya?",

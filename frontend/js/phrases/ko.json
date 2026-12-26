@@ -117,6 +117,7 @@
  "way.apple_pay": "Apple Pay 결제",
  "way.stripe": "카드 결제",
  "way.stripe_apple": "Apple Pay 결제",
+ "ask.plainly": "원하시면 \"네\"라고 말해 주세요.",
  "ask.of": "{name}: ",
  "ask.send": "{way}로 주문할까요?",
  "ask.open": "{way}로 주문하고 결제 페이지를 열까요?",

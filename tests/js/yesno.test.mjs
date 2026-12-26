@@ -1,7 +1,7 @@
 // 語音模式裡「好」和「不要」的判斷（frontend/js/yesno.js）。跑法：node --test tests/js/*.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { meansAll, payWay, yesOrNo, wantsToStop, wantsAgain, wantsReading } from '../../frontend/js/yesno.js';
+import { meansAll, payWay, saysOrder, saysTo, yesOrNo, wantsToStop, wantsAgain, wantsReading } from '../../frontend/js/yesno.js';
 
 const all = (list, want, ...more) => list.forEach((s) => assert.equal(yesOrNo(s, ...more), want, s));
 
@@ -94,4 +94,26 @@ test('結束語音、再說一次', () => {
   ['結束', '結束語音', '關掉語音模式', '掰掰', 'bye', 'stop'].forEach((s) => assert.ok(wantsToStop(s), s));
   ['再說一次', '蛤', '你說什麼', 'say it again please'].forEach((s) => assert.ok(wantsAgain(s), s));
   ['停止接單了嗎', '再來一份', '什麼好吃', '結束營業了嗎'].forEach((s) => assert.ok(!wantsToStop(s) && !wantsAgain(s), s));
+});
+
+// 助理說「他答應了」不算數，所以這幾種語言也要自己聽懂
+test('其他語言的好', () => {
+  all(['はい', 'はい、お願いします', 'はい、注文してください', '네', '네, 주문해 주세요', '좋아요', 'Vâng', 'Vâng ạ', 'Đồng ý', 'Có, gửi đi', 'Ya', 'Ya, kirim', 'Oke, pesan saja', 'ใช่', 'ได้ครับ', 'ตกลงค่ะ'], 'yes');
+  all(['はい、でも紅茶も', '大丈夫です', 'いいです', '注文しないで', '네?', '주문하지 마세요', 'không', 'chưa', 'đừng gửi', 'ạ', 'đơn', 'tidak', 'jangan kirim', 'tolong', 'ไม่', 'ไม่ใช่', 'ครับ', 'jasmine'], null);
+  all(['注文してください', 'gửi đi', 'kirim'], null, [], 'cancel'); // 問的是取消，說送出不是同意
+});
+
+test('自己開口要取消、加入、退出', () => {
+  const says = (act, list, want) => list.forEach((s) => assert.equal(saysTo(act, s), want, `${act}: ${s}`));
+  says('cancel', ['取消訂單', '幫我取消剛剛那張訂單', '可以幫我取消訂單嗎？', '我要退單', 'cancel my order', 'Can you cancel my order, please?', 'call off the group', '注文をキャンセルして', '주문 취소해 주세요', 'hủy đơn giúp mình', 'batalkan pesanan', 'ยกเลิกออเดอร์'], true);
+  says('cancel', ['不要取消', '可以取消嗎？', '怎麼取消', '如果取消會退錢嗎', 'How do I cancel?', "don't cancel it", 'can I cancel?', 'キャンセルしないで', '취소하지 마세요', 'đừng hủy', 'jangan batalkan', '團購裡有誰點了什麼', '我的訂單好了嗎', 'what did everyone order'], false);
+  says('join', ['我要加入 K7MQ2P', '幫我加入這團', 'join K7MQ2P', '+1'], true);
+  says('join', ['這團有誰', '不要加入', '怎麼加入', 'who is in it?'], false);
+  says('leave', ['我要退出', '幫我退出這團', 'leave the group'], true);
+  says('leave', ['先不要退出', '可以退出嗎', '這團有誰'], false);
+});
+
+test('取消的是整張訂單，還是一道餐點', () => {
+  ['取消訂單', '取消', '好，取消', '取消 A012', 'cancel', 'cancel my order'].forEach((s) => assert.equal(saysOrder(s), true, s));
+  ['取消紅茶', '紅茶取消', 'cancel the tea'].forEach((s) => assert.equal(saysOrder(s), false, s));
 });

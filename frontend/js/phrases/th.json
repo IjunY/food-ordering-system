@@ -117,6 +117,7 @@
  "way.apple_pay": "จ่ายด้วย Apple Pay",
  "way.stripe": "จ่ายด้วยบัตรเครดิต",
  "way.stripe_apple": "จ่ายด้วย Apple Pay",
+ "ask.plainly": "ถ้าต้องการ พูดว่า “ใช่” ได้เลย",
  "ask.of": "{name}: ",
  "ask.send": "{way} ส่งออเดอร์เลยไหมคะ",
  "ask.open": "{way} ส่งออเดอร์และเปิดหน้าชำระเงินเลยไหมคะ",

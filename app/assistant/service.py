@@ -1,11 +1,12 @@
 """One message to the ordering assistant.
 
-The model only ever proposes: its answer is checked here against the real menu, cart,
+The model has no hands of its own: its answer is checked here against the real menu, cart,
 orders and group orders, and becomes changes for the browser to make plus cards to show.
-Sending, paying for or cancelling an order, and getting into, out of or done with a group
-order, is something the browser asks the customer first; it happens on the ordinary
-endpoints after a yes. The browser recognises the usual ways to say yes itself. The model
-is only asked about the others ("answer"), such as a yes in another language.
+Whatever costs money (sending or paying for an order or a group order) the browser asks the
+customer first, and only a yes that it recognises itself, or a button, counts: text in a menu
+or a note could talk the model into claiming one. So "answer": "yes" only makes the browser
+ask again; a "no" is taken at its word. Cancelling an order, and joining, leaving or calling
+off a group order, happens at once when the customer's own words say so (confirm.js).
 """
 
 import json

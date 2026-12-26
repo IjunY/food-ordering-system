@@ -825,6 +825,7 @@
   "way.apple_pay": "用 Apple Pay 付款",
   "way.stripe": "刷卡付款",
   "way.stripe_apple": "用 Apple Pay 付款",
+  "ask.plainly": "要的話，直接說「好」就可以。",
   "ask.of": "{name}：",
   "ask.send": "{way}，要送出嗎？",
   "ask.open": "{way}，要送出並打開付款頁嗎？",
