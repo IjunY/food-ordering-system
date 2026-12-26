@@ -20,10 +20,15 @@ class PaymentMethod(StrEnum):
     LINE_PAY = "line_pay"  # LINE Pay
     CREDIT_CARD = "credit_card"  # 綠界
     APPLE_PAY = "apple_pay"  # 綠界
+    STRIPE = "stripe"  # Stripe 的信用卡，不跳轉
+    # Stripe 的 Apple Pay，不跳轉。資料庫存的是左邊的名稱，那個欄位最多 11 個字元，所以用縮寫
+    STRIPE_AP = "stripe_apple"
 
 
 # 走綠界的付款方式
 ECPAY_METHODS = (PaymentMethod.CREDIT_CARD, PaymentMethod.APPLE_PAY)
+# 走 Stripe 的付款方式
+STRIPE_METHODS = (PaymentMethod.STRIPE, PaymentMethod.STRIPE_AP)
 
 
 # 允許的轉換表：key 是「目前狀態」，value 是「可以變成哪些狀態」

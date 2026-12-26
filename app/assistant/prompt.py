@@ -460,6 +460,8 @@ _ONLINE = {
     PaymentMethod.LINE_PAY: "line_pay (LINE Pay)",
     PaymentMethod.CREDIT_CARD: "credit_card",
     PaymentMethod.APPLE_PAY: "apple_pay (Apple Pay, only on Apple devices)",
+    PaymentMethod.STRIPE: "stripe (credit card)",
+    PaymentMethod.STRIPE_AP: "stripe_apple (Apple Pay, only on Apple devices)",
 }
 
 

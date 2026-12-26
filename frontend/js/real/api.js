@@ -2,6 +2,7 @@
 //
 // 資料庫是唯一的資料來源：餐廳、菜單、加點選項、訂單、付款、店家設定、菜單管理、報表、平台管理、照片都走後端。
 // 付款：線上付款導到後端設定的金流商（LINE Pay、綠界的測試環境，或後端自己的模擬付款頁），付完再導回取餐券；
+//       Stripe 不用離開網站，在 #card-… 付（pages/card.js）；
 //       到店付款只是在訂單上註記，店家看板會顯示「未付款・到店付款」。
 // 還在前端的只有等候時間：用後端給的排隊數（queue_count）和品項的備餐時間估
 // 後端回傳的文字都是 {zh, en}，這裡依目前語言換成字串；店家要編輯兩種語言的欄位另外放在 edit 裡。
@@ -283,7 +284,7 @@ export async function getMe() {
 // 畫面：pending_payment → paid → accepted → preparing → ready → picked_up
 const toBackendStatus = (s) => (s === 'picked_up' ? 'picked up' : s === 'accepted' ? 'preparing' : s);
 
-// 後端開放的線上付款方式（methods：mock、line_pay、credit_card、apple_pay）。開一次問一次就好
+// 後端開放的線上付款方式（methods：mock、line_pay、credit_card、apple_pay、stripe、stripe_apple）。開一次問一次就好
 let paymentConfig = null;
 function getPaymentConfig() {
   paymentConfig ??= http('GET', '/payments/config').catch((err) => { paymentConfig = null; throw err; });
@@ -403,7 +404,10 @@ export async function listMyOrders() {
 // Apple Pay 只有 Safari 和 iPhone、iPad 的瀏覽器能用，其他裝置不列出來（綠界的頁面上也不能按）
 export async function listPaymentMethods() {
   const { methods } = await getPaymentConfig();
-  const online = methods.filter((m) => m !== 'apple_pay' || 'ApplePaySession' in window)
+  const apple = 'ApplePaySession' in window;
+  // 站內的 Apple Pay 還要網站有 https 才能用；綠界的是在它自己的網站上付，沒關係
+  const works = { apple_pay: apple, stripe_apple: apple && location.protocol === 'https:' };
+  const online = methods.filter((m) => works[m] ?? true)
     .map((m) => ({ method: m, label: t(`pay.method.${m}`), hint: t(`pay.hint.${m}`) }));
   return [...online, { method: 'cash_on_pickup', short: t('pay.short.cash'), label: t('pay.method.cash_on_pickup'), hint: t('pay.hint.cash') }];
 }
@@ -420,6 +424,10 @@ export async function pay(order_id, method) {
   const url = res.checkout_url + (res.checkout_url.startsWith('/api/payments/ecpay/') && en() ? '?lang=en' : '');
   return { status: 'redirect', url };
 }
+
+// Stripe 的站內付款頁（pages/card.js）。token：Stripe.js 給的一次性代號，做完 3D 驗證再來時不用帶
+export const cardPayment = (no) => http('GET', `/payments/stripe/${encodeURIComponent(no)}`);
+export const payCard = (no, token = null) => http('POST', `/payments/stripe/${encodeURIComponent(no)}/pay`, { confirmation_token: token });
 
 // ======================= 店家接單看板 =======================
 // 看板只放店家該處理的單：線上付好的、選了到店付款的，以及已接單、可取餐的。

@@ -11,7 +11,8 @@ from app.payments.provider import (
     PaymentProvider,
     PaymentProviderError,
 )
-from app.payments.states import PaymentMethod
+from app.payments.states import STRIPE_METHODS, PaymentMethod
+from app.payments.stripe import StripeProvider
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class PaymentProviders:
     # .env 沒有填它的金鑰就是 None
     linepay: LinePayProvider | None
     ecpay: EcpayProvider | None
+    stripe: StripeProvider | None = None
 
     def for_method(self, method: PaymentMethod) -> PaymentProvider:
         """這種付款方式的金流商。刻意不看它現在有沒有開放給顧客選：
@@ -29,6 +31,8 @@ class PaymentProviders:
             provider = self.mock
         elif method is PaymentMethod.LINE_PAY:
             provider = self.linepay
+        elif method in STRIPE_METHODS:
+            provider = self.stripe
         else:
             provider = self.ecpay
         if provider is None:

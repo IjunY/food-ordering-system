@@ -68,7 +68,7 @@ class Payment(Base):
     checkout_url: Mapped[str | None] = mapped_column(String(500), default=None)
 
     # 金流商那邊的交易編號。LINE Pay 的 transactionId：確認付款時要和導回來的編號一致；
-    # 綠界的 TradeNo：付款成功後才有，退款時要用
+    # 綠界的 TradeNo：付款成功後才有，退款時要用；Stripe 的 PaymentIntent 編號
     provider_ref: Mapped[str | None] = mapped_column(String(64), default=None)
 
     # 付款成功的時間。還沒付款時是 None（資料庫裡是 NULL）

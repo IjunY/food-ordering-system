@@ -13,13 +13,16 @@ let online = []; // 現在開放的線上付款。沒接金流的時候只有 mo
 export async function loadPayMethods() {
   if (!online.length) online = (await api.listPaymentMethods()).map((m) => m.method).filter((m) => m !== CASH);
 }
+// 說刷卡或 Apple Pay，可能是綠界的，也可能是 Stripe 的
+const AT_STRIPE = { credit_card: 'stripe', apple_pay: 'stripe_apple' };
+const onlineFor = (way) => [way, AT_STRIPE[way]].find((m) => online.includes(m));
 export const canPayOnline = () => online.length > 0;
 // 這樣付可不可以。測試用的付款頁代替每一種線上付款
-export const offered = (way) => way === 'counter' || (way === 'online' ? canPayOnline() : online.includes(way) || online.includes('mock'));
+export const offered = (way) => way === 'counter' || (way === 'online' ? canPayOnline() : !!onlineFor(way) || online.includes('mock'));
 export const wayOf = (method) => (method === CASH ? 'counter' : method);
 export function methodOf(way) {
   if (way === 'counter' || !online.length) return CASH;
-  return [way, read('pay_online', null)].find((m) => online.includes(m)) ?? online[0];
+  return onlineFor(way) ?? onlineFor(read('pay_online', null)) ?? online[0];
 }
 export const lastPay = () => read('pay_last', 'counter');
 export const unpaid = (o) => o.status === 'pending_payment' && !o.payment_method; // 還沒付，也沒說要取餐時付
@@ -41,6 +44,8 @@ export async function payOrder(oid, method, back) {
   if (res.status !== 'redirect') return;
   write('pay_back', { oid, ...back });
   location.assign(res.url);
+  // 站內付款頁（/#card-…）只換 # 後面，網頁不會重新載入：自己重新載入，跟去別的網站付款一樣從頭開始
+  if (res.url.startsWith('/#')) location.reload();
   // 等瀏覽器離開這頁，按鈕維持處理中。在付款頁按「上一頁」的話，這頁會從停住的地方接下去
   await new Promise((_, reject) => window.addEventListener('pageshow', (ev) => {
     if (!ev.persisted) return;
