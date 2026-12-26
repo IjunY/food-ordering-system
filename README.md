@@ -1,5 +1,117 @@
-# Food Ordering System
-## NTHU I2PI Final Project
+# NTHU Food Ordering System
+
+Order from the food stalls at NTHU ahead of time, and walk over when the food is ready.
+Final project for I2PI at National Tsing Hua University, by Group 23: Ray, Ijun and Frank.
+
+<p>
+  <img src="docs/readme/home.png" width="250" alt="Home page: a panda, a search box, and the stalls with how many orders are ahead and the wait in minutes">
+  <img src="docs/readme/assistant.png" width="250" alt="The assistant filled in a chicken leg bento and asks before it sends the order">
+  <img src="docs/readme/panda.png" width="250" alt="A grown panda with a rice ball on its head, and the food bag that feeds it">
+</p>
+
+Contents: [Why](#why) · [What it does](#what-it-does) · [How it works](#how-it-works) ·
+[Tech stack](#tech-stack) · [What was hard](#what-was-hard) · [How we used AI](#how-we-used-ai) ·
+[Running](#running) · [Tests](#tests) · [Payments](#payments)
+
+## Why
+
+Classes end at the same time, so everyone reaches Fengyun Hall, Shuimu Center and the Snack
+Bar together. When the next class starts at 1:20 PM and the line is long, there are about 20
+minutes left to eat, and nobody knows how long the wait is until they are standing in it.
+Ordering ahead removes the first line, and turns the second one into free time.
+
+The stalls are the second group of users. They take orders and cook at the busiest moment of
+the day, so they get one board with every paid order on it.
+
+## What it does
+
+**For students**
+
+- Browse 34 real campus stalls and more than 900 dishes. Search, filter, and see the queue
+  and the estimated wait.
+- One cart for several stalls, and a pickup time that fits the timetable.
+- Pay with LINE Pay or Apple Pay, both in test mode: no real money moves.
+- Follow an order from paid to ready, and order an old one again with one tap.
+- Ask the assistant by typing or talking. It can order, pay, cancel and track, and always
+  asks before it sends or pays for anything.
+- Order as a group of up to 12 people. The app shows who still owes the host.
+- Raise a panda: every meal that is picked up feeds it. It takes about a semester to grow up.
+
+**For stalls and the admin**
+
+- An order board with three columns: paid, preparing and ready.
+- Edit dishes, photos, opening hours and pickup hours, mark a dish as sold out, or pause new
+  orders.
+- Reports with sales, busy hours and best-selling dishes.
+- The admin sees all stalls and today's orders, and can open a new stall with its own login.
+
+<img src="docs/readme/board.png" width="760" alt="The order board of a stall, with paid, preparing and ready orders">
+
+The screenshots show the real app with made-up accounts and orders.
+
+**Not built, or not shown yet**
+
+- We have no stall as a partner. The menus come from public photos, so some prices may be old.
+- The admin cannot suspend a stall or approve new ones.
+- There is no login with NTHU CCXP, and nothing checks who picks up an order.
+- We aimed for 10,000 users online. Our load test passed with 1,500.
+
+## How it works
+
+```
+browser -> nginx -> app copy 1 to 6 -> PostgreSQL (1 primary, 2 standbys)
+                                    -> Redis (menu copy, limits)
+                                    -> LINE Pay, Stripe, AI model, email
+           worker, once a minute    -> cancels orders unpaid for 20 minutes
+```
+
+1. nginx passes every request to the least busy of six identical copies of the app. The copies
+   share no memory: everything they must agree on is in PostgreSQL.
+2. Redis keeps the menu for up to 60 seconds, so most students see it without a database read.
+3. The server works out every price again at checkout. Only a paid order reaches the stall's
+   board.
+4. Screens ask for news every few seconds, so the student sees the order change to ready.
+
+More about each part: [several copies](#several-copies-of-the-app),
+[the database and its standbys](#the-database-and-its-standbys), [payments](#payments),
+[the assistant](#the-ordering-assistant), [the panda](#the-panda).
+
+## Tech stack
+
+| Part | Tools | Why |
+|---|---|---|
+| Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic, Alembic | Type hints check the input, and every change to the tables is saved in Git |
+| Pages | HTML, CSS and JavaScript, in Chinese and English | Small enough without a framework, and no build step |
+| Data | PostgreSQL 18, Redis | Orders and payments need transactions. Redis saves the database from repeated questions |
+| Running it | Docker Compose, nginx, Patroni, etcd | One command starts everything, and one stopped copy or database does not stop the app |
+| Payments | LINE Pay sandbox, Stripe test mode (Apple Pay) | Free to test with, and card numbers never reach our server |
+| Assistant | Claude or Gemini API, speech recognition in the browser | Understands free text in several languages |
+| Quality | GitHub Actions, uv, Ruff, mypy, pytest, Locust, Prometheus, Grafana | A broken change is found before it is merged |
+
+## What was hard
+
+**The app froze at lunch-rush load.** With 1,000 simulated students, 30% of the requests failed
+until we restarted it. Requests held a database connection while they waited for a free thread.
+Now they take turns at the database, busy queries have indexes, and several copies share the
+work. With three copies and 1,500 students, no request failed and 95% were answered within
+250 ms ([results](loadtest/README.md#results-so-far)).
+
+**A lost answer could cost a student money.** Tapping again could make a second order, and a paid
+order could look unpaid. Every order now carries a random key, so a second try returns the first
+order. Before the app cancels an unpaid order, it asks Stripe whether the money arrived.
+
+**A language model can be fooled.** Text in a menu or a note could make it claim that the student
+had agreed. So the model only proposes: our own code decides what counts as a yes, and the server
+checks every dish and order.
+
+## How we used AI
+
+- **Claude Code** wrote and reviewed a large part of the code and tests, and drafted documents,
+  including this page. Commits made with it name Claude as co-author. Changes go in through
+  pull requests, where the checks below run, and we click through the app ourselves.
+- **Claude or Gemini inside the app** powers the ordering assistant.
+  [A script](scripts/assistant_eval.py) asks the real model about 100 questions and checks the
+  answers.
 
 ## Running
 
@@ -401,6 +513,20 @@ order" again, the app sends the same key, and the backend returns the order the
 first try made instead of making a second one. The key is new once the cart or
 pickup time changes, after paying, or after 10 minutes (`cart.orderKey` in
 `frontend/js/store.js`). A cancelled order's key can be used again.
+
+## Tests
+
+GitHub runs these on every pull request (`.github/workflows/ci.yml`):
+
+```bash
+uv run ruff check .
+uv run mypy .
+uv run alembic upgrade head && uv run alembic check
+uv run pytest -q
+```
+
+They need a PostgreSQL database in `DATABASE_URL`. For the lunch-rush test, see
+[loadtest/README.md](loadtest/README.md).
 
 ## Looking at the database
 
