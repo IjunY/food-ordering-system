@@ -57,6 +57,19 @@ DEMO_ACCOUNTS = [
 ]
 
 
+def load_menu() -> dict:
+    """The vendors and items in MENU_FILE, ready for seed_vendors and seed_menu.
+
+    Add-on groups that many dishes share are written once, under option_sets; the
+    dishes name them. Here each dish gets the groups themselves.
+    """
+    menu = json.loads(MENU_FILE.read_text(encoding="utf-8"))
+    sets = menu["option_sets"]
+    for row in menu["items"]:
+        row["option_groups"] = [sets[name] for name in row["option_groups"]]
+    return menu
+
+
 def seed_vendors(session: Session, rows: list[dict]) -> int:
     """Adds the vendors that are not there yet and updates the others.
 
@@ -107,7 +120,10 @@ def seed_menu(session: Session, rows: list[dict]) -> int:
             existing[key] = item
             added += 1
         else:
-            for field, value in data.model_dump().items():
+            # Dietary tags are set by the vendor in the app; the JSON has none, so
+            # running the seed again must not wipe them
+            keep = set() if "dietary_tags" in row else {"dietary_tags"}
+            for field, value in data.model_dump(exclude=keep).items():
                 setattr(item, field, value)
     session.commit()
     return added
@@ -167,7 +183,7 @@ def has_vendors(session: Session) -> bool:
 
 def seed(session: Session, password: str, *, close_others: bool = False) -> str:
     """Loads the vendors, menu and demo accounts; returns a summary line."""
-    demo = json.loads(MENU_FILE.read_text(encoding="utf-8"))
+    demo = load_menu()
     # Checked before writing anything: a name that matches no vendor would leave
     # the demo staff account without a vendor (it could not use the vendor pages)
     if DEMO_STAFF_VENDOR not in {v["name_zh"] for v in demo["vendors"]}:

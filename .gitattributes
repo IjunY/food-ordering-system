@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Design drafts, not part of the app. GitHub leaves documentation out of the language bar.
+mockups/** linguist-documentation

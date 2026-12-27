@@ -1,12 +1,15 @@
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
     StringConstraints,
     model_validator,
 )
+
+from app.menu.food import FoodKind
 
 # Same 100-character limit as the columns in app/menu/models.py
 Name = Annotated[
@@ -71,6 +74,61 @@ def _unique_group_ids(groups: list[OptionGroup] | None) -> None:
     ids = [group.id for group in groups or []]
     if len(set(ids)) != len(ids):
         raise ValueError("two add-on groups have the same id")
+
+
+# ---------- Dietary tags ----------
+# What a vendor can mark on a dish. The allergens are the ones Taiwan's food labelling
+# rules name most often. The frontend shows each tag and lets customers filter by them.
+DIET_TAGS = ("vegan", "vegetarian", "spicy")  # vegan: no animal products at all
+ALLERGEN_TAGS = (
+    "peanut",
+    "tree_nut",
+    "milk",
+    "egg",
+    "gluten",
+    "soy",
+    "fish",
+    "shellfish",
+    "sesame",
+)
+DIETARY_TAGS = DIET_TAGS + ALLERGEN_TAGS
+DietaryTag = Literal[
+    "vegan",
+    "vegetarian",
+    "spicy",
+    "peanut",
+    "tree_nut",
+    "milk",
+    "egg",
+    "gluten",
+    "soy",
+    "fish",
+    "shellfish",
+    "sesame",
+]
+# Tags a dish cannot have together with "vegan" / "vegetarian"
+_NOT_VEGAN = {"milk", "egg", "fish", "shellfish"}
+_NOT_VEGETARIAN = {"fish", "shellfish"}
+
+
+def _check_dietary_tags(tags: list[str]) -> list[str]:
+    """Drops repeats, puts the tags in DIETARY_TAGS order and refuses
+    contradictions (a vegan dish that contains milk)."""
+    unique = set(tags)
+    if "vegan" in unique and unique & _NOT_VEGAN:
+        clash = ", ".join(sorted(unique & _NOT_VEGAN))
+        raise ValueError(f"a vegan item cannot contain {clash}")
+    if "vegetarian" in unique and unique & _NOT_VEGETARIAN:
+        clash = ", ".join(sorted(unique & _NOT_VEGETARIAN))
+        raise ValueError(f"a vegetarian item cannot contain {clash}")
+    return [tag for tag in DIETARY_TAGS if tag in unique]
+
+
+DietaryTags = Annotated[
+    list[DietaryTag],
+    Field(max_length=2 * len(DIETARY_TAGS)),
+    AfterValidator(_check_dietary_tags),
+]
 
 
 # ---------- Vendors ----------
@@ -178,6 +236,7 @@ class MenuItemCreate(BaseModel):
     is_available: bool = True
     image_url: ImageUrl | None = None
     option_groups: OptionGroups = []
+    dietary_tags: DietaryTags = []
 
     @model_validator(mode="after")
     def check_groups(self) -> Self:
@@ -203,6 +262,7 @@ class MenuItemUpdate(BaseModel):
     is_available: bool | None = None
     image_url: ImageUrl | None = None
     option_groups: OptionGroups | None = None
+    dietary_tags: DietaryTags | None = None  # [] removes every tag
 
     @model_validator(mode="after")
     def check_groups(self) -> Self:
@@ -223,3 +283,6 @@ class MenuItemRead(BaseModel):
     is_available: bool
     image_url: str | None
     option_groups: list[OptionGroup]
+    dietary_tags: list[str]
+    # rice, noodle or tea: which food for the pet it gives (app/menu/food.py)
+    food_kind: FoodKind

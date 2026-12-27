@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.orders.states import OrderStatus
+from app.payments.states import PaymentMethod
 
 # "group:choice", e.g. "rice:less" (ids from the menu item's option_groups)
 OptionRef = Annotated[
@@ -43,6 +44,8 @@ class OrderItemRead(BaseModel):
     # The add-ons as one line of text per language ("Less rice, No cutlery"); None without add-ons
     options_label: dict[str, str] | None
     note: str
+    # Group orders: which member the line is for (None on an ordinary order)
+    for_name: str | None = None
 
 
 class OrderRead(BaseModel):
@@ -59,5 +62,14 @@ class OrderRead(BaseModel):
     payment_status: Literal[
         "unpaid", "pending", "paid", "failed", "expired", "refunded"
     ]
-    pay_at_pickup: bool  # the customer will pay at the counter
+    # How that payment was made (None: no online payment started)
+    payment_method: PaymentMethod | None
+    pay_at_pickup: bool  # paid at the counter: older orders only, no longer offered
     pickup_time: datetime | None  # booked pickup time; None = as soon as possible
+    # When the order became preparing / ready / picked up; None = not there yet, or
+    # not recorded (older orders)
+    accepted_at: datetime | None
+    ready_at: datetime | None
+    picked_up_at: datetime | None
+    # The group order this came from (app/groups), so its members can find it
+    group_code: str | None = None

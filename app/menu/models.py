@@ -4,6 +4,7 @@ from sqlalchemy import JSON, ForeignKey, String, Text, text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.menu.food import FoodKind, food_kind
 
 # Text shown to users is stored twice, once per language (<field>_zh / <field>_en).
 # The API returns each pair as one {"zh": ..., "en": ...} object (the properties
@@ -84,6 +85,12 @@ class MenuItem(Base):
     option_groups: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, default=list, server_default=text("'[]'")
     )
+    # What the vendor says about the dish: vegetarian / vegan / spicy and the
+    # allergens it contains, from app.menu.schemas.DIETARY_TAGS. Empty: nothing marked
+    # (which does not mean it is free of allergens).
+    dietary_tags: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default=text("'[]'")
+    )
 
     @property
     def item_name(self) -> dict[str, str]:
@@ -96,3 +103,7 @@ class MenuItem(Base):
     @property
     def description(self) -> dict[str, str]:
         return {"zh": self.description_zh, "en": self.description_en}
+
+    @property
+    def food_kind(self) -> FoodKind:
+        return food_kind(self.item_name_zh, self.item_name_en, self.category_zh)

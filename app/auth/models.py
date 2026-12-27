@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, false, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, false, func
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -44,6 +44,10 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+# Signing in ignores capital letters (repo.get_by_student_id)
+Index("ix_users_student_id_lower", func.lower(User.student_id))
 
 
 class PasswordReset(Base):

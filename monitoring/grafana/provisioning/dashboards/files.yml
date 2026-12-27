@@ -1,0 +1,5 @@
+apiVersion: 1
+providers:
+  - name: files
+    options:
+      path: /etc/grafana/dashboards

@@ -1,0 +1,57 @@
+# How Patroni runs the three databases. Names, addresses and passwords come from the
+# environment (start.sh and docker-compose.yml).
+#
+# "bootstrap.dcs" is only read the first time; after that these settings live in etcd. To
+# change one later: docker compose exec db patronictl edit-config
+
+restapi:
+  listen: 0.0.0.0:8008
+
+bootstrap:
+  dcs:
+    # A primary that has not reported for 30 s (ttl) is replaced by a standby
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    # When etcd itself is down, the primary carries on as long as it still reaches both
+    # standbys, instead of refusing writes to be safe
+    failsafe_mode: true
+
+    # Changes that must survive losing the primary (wait_for_standby in app/core/db.py)
+    # wait until one of the two standbys has them; "quorum" also makes sure that a standby
+    # that has them is the one promoted. If both standbys are gone, Patroni stops the
+    # waiting after a few seconds, so payments still work.
+    synchronous_mode: quorum
+    synchronous_node_count: 1
+
+    postgresql:
+      use_pg_rewind: true  # lets an old primary come back as a standby
+      parameters:
+        # What everything else does: safe on the primary's own disk, without waiting
+        synchronous_commit: local
+        max_connections: 100
+        # A standby that is away does not make the primary keep changes for it forever
+        max_slot_wal_keep_size: 2GB
+        wal_keep_size: 512MB
+        # Which queries take the most time (loadtest/dbstats.py)
+        shared_preload_libraries: pg_stat_statements
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+  post_bootstrap: bash /etc/meal-db/create-database.sh
+
+postgresql:
+  listen: 0.0.0.0:5432
+  bin_dir: /usr/lib/postgresql/18/bin
+  pgpass: /tmp/pgpass
+  # A new standby starts copying at once. Otherwise it waits for the primary's next regular
+  # checkpoint, which can take minutes.
+  basebackup:
+    - checkpoint: fast
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+  pg_hba:
+    # psql inside the container needs no password; everything else does
+    - local all all trust
+    - host replication all all scram-sha-256
+    - host all all all scram-sha-256

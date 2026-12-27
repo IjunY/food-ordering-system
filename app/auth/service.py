@@ -121,8 +121,13 @@ def sign_up(session: Session, data: UserSignUp, now: datetime | None = None) -> 
     return register_user(session, data)
 
 
-def authenticate(session: Session, student_id: str, password: str) -> User:
-    user = repo.get_by_student_id(session, student_id.strip())
+def find_account(session: Session, student_id: str) -> User | None:
+    return repo.get_by_student_id(session, student_id.strip())
+
+
+def check_login(user: User | None, password: str) -> User:
+    """The account, if this is its password. Slow, and needs no database, so it is kept
+    apart from find_account."""
     password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
     if not verify_password(password, password_hash) or user is None:
         # Same message for both cases so it does not reveal which IDs exist
@@ -160,7 +165,8 @@ def change_password(
         if new_student_id is None:
             raise BadRequestError("Choose your own login ID")
         if new_student_id != user.student_id:
-            if repo.get_by_student_id(session, new_student_id) is not None:
+            owner = repo.get_by_student_id(session, new_student_id)
+            if owner is not None and owner.id != user.id:
                 raise ConflictError("This login ID is already taken")
             user.student_id = new_student_id
         user.must_choose_username = False

@@ -11,7 +11,14 @@ def get_by_id(session: Session, user_id: int) -> User | None:
 
 
 def get_by_student_id(session: Session, student_id: str) -> User | None:
-    return session.scalar(select(User).where(User.student_id == student_id))
+    """Capital and small letters are the same: phones like to start with a capital."""
+    return session.scalar(
+        select(User)
+        .where(func.lower(User.student_id) == student_id.lower())
+        # Accounts from before that rule can differ in this only: the exact one first
+        .order_by((User.student_id == student_id).desc(), User.id)
+        .limit(1)
+    )
 
 
 def get_by_email(session: Session, email: str) -> User | None:

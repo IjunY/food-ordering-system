@@ -1,9 +1,9 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scrollbar-width: thin; scrollbar-color: var(--field-stroke) transparent; scroll-padding-top: 120px; }
 html, body { overflow-x: clip; }
-body { margin: 0; min-height: 100dvh; background: var(--lilac-ground); color: var(--ink); font: 400 16px/1.45 var(--font-body); -webkit-font-smoothing: antialiased; caret-color: var(--nthu-purple); }
-::selection { background: var(--purple-tint); color: var(--purple-deep); }
-:focus-visible { outline: 2px solid var(--nthu-purple); outline-offset: 2px; border-radius: 3px; }
+body { margin: 0; min-height: 100dvh; background: var(--ground); color: var(--ink); font: 400 16px/1.45 var(--font-body); -webkit-font-smoothing: antialiased; caret-color: var(--ink); }
+::selection { background: var(--sky-lo); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
 
 h1, h2, h3, p, dl, dd, ul, ol, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }

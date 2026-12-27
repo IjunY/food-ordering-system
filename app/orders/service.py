@@ -1,26 +1,30 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.states import UserRole
+from app.core.db import wait_for_standby
 from app.core.errors import (
     BadRequestError,
     ConflictError,
     ForbiddenError,
     NotFoundError,
 )
+from app.groups import repo as groups_repo
 from app.menu import repo as menu_repo
 from app.menu.models import MenuItem
 from app.orders import repo
 from app.orders.models import Order, OrderItem
 from app.orders.pickup import check_pickup_time
-from app.orders.schemas import OrderCreate, OrderItemRead, OrderRead
+from app.orders.schemas import OrderCreate, OrderItemCreate, OrderItemRead, OrderRead
 from app.orders.states import ALLOWED_TRANSITIONS, OrderStatus
 from app.payments import refunds
 from app.payments import repo as payments_repo
-from app.payments.provider import PaymentProvider
+from app.payments.registry import PaymentProviders
 
 
 def _manages(user: User, order: Order) -> bool:
@@ -39,7 +43,7 @@ def _can_see(user: User, order: Order) -> bool:
     )
 
 
-def _pick_options(
+def pick_options(
     menu_item: MenuItem, option_ids: Sequence[str]
 ) -> list[dict[str, Any]]:
     """Checks the add-ons picked for one order line against the item's option groups.
@@ -80,15 +84,90 @@ def _pick_options(
     return options
 
 
-def create_order(session: Session, user: User, data: OrderCreate) -> Order:
-    # The same item with the same add-ons and note, listed twice, becomes one line
-    # with the quantities added up
-    quantities: dict[tuple[int, tuple[str, ...], str], int] = {}
-    for line in data.items:
-        key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note)
-        quantities[key] = quantities.get(key, 0) + line.quantity
+# What an order asks for: each line with the group member it is for (None on an
+# ordinary order)
+LinesIn = Sequence[tuple[OrderItemCreate, str | None]]
 
-    item_ids = {item_id for item_id, _, _ in quantities}
+
+def _add_up(
+    lines_in: LinesIn,
+) -> dict[tuple[int, tuple[str, ...], str, str | None], int]:
+    """Quantities by item, add-ons, note and member: the same thing listed twice for the
+    same person becomes one line."""
+    quantities: dict[tuple[int, tuple[str, ...], str, str | None], int] = {}
+    for line, for_name in lines_in:
+        key = (line.item_id, tuple(sorted(set(line.option_ids))), line.note, for_name)
+        quantities[key] = quantities.get(key, 0) + line.quantity
+    return quantities
+
+
+def _already_placed(
+    session: Session,
+    user_id: int,
+    key: str,
+    lines_in: LinesIn,
+    requested_pickup: datetime | None,
+) -> Order | None:
+    """The order an earlier try with this Idempotency-Key made, if it got through."""
+    order = repo.get_by_key(session, user_id, key)
+    if order is None:
+        return None
+    placed = {
+        (
+            item.item_id,
+            tuple(sorted(o["id"] for o in item.options)),
+            item.note,
+            item.for_name,
+        ): item.quantity
+        for item in order.items
+    }
+    if placed != _add_up(lines_in) or order.pickup_time != requested_pickup:
+        # A client that reuses keys by mistake. Answering with the earlier order would
+        # look like the new one was placed.
+        raise ConflictError("This Idempotency-Key was used for a different order")
+    return order
+
+
+def create_order(
+    session: Session, user: User, data: OrderCreate, key: str | None = None
+) -> Order:
+    """Places an order. With a key (Idempotency-Key), trying again returns the order
+    the first try made."""
+    lines_in: LinesIn = [(line, None) for line in data.items]
+    user_id = user.id
+    if key is not None:
+        # Before the checks in place_order: a dish that sold out since the first try must
+        # not hide that the order was placed
+        placed = _already_placed(session, user_id, key, lines_in, data.pickup_time)
+        if placed is not None:
+            return placed
+    try:
+        order = place_order(session, user, lines_in, data.pickup_time, key)
+        session.commit()
+    except IntegrityError:
+        # Both tries arrived at the same moment, so neither saw the other above. The
+        # unique index let one through; return that one.
+        session.rollback()
+        if key is None:
+            raise
+        placed = _already_placed(session, user_id, key, lines_in, data.pickup_time)
+        if placed is None:
+            raise
+        return placed
+    return order
+
+
+def place_order(
+    session: Session,
+    user: User,
+    lines_in: LinesIn,
+    requested_pickup: datetime | None,
+    key: str | None = None,
+) -> Order:
+    """Checks the lines against the menu and adds the order, without committing."""
+    quantities = _add_up(lines_in)
+
+    item_ids = {item_id for item_id, _, _, _ in quantities}
     menu_items = {m.id: m for m in menu_repo.get_many(session, item_ids)}
     for item_id in item_ids:
         menu_item = menu_items.get(item_id)
@@ -106,15 +185,15 @@ def create_order(session: Session, user: User, data: OrderCreate) -> Order:
     if vendor is None or not vendor.is_accepting_orders:
         raise ConflictError("This vendor is not taking orders right now")
     pickup_time = None
-    if data.pickup_time is not None:
+    if requested_pickup is not None:
         if not vendor.allow_scheduled_pickup:
             raise ConflictError("This vendor does not take booked pickups")
-        pickup_time = check_pickup_time(data.pickup_time, periods=vendor.pickup_hours)
+        pickup_time = check_pickup_time(requested_pickup, periods=vendor.pickup_hours)
 
     lines = []
-    for (item_id, option_ids, note), quantity in quantities.items():
+    for (item_id, option_ids, note, for_name), quantity in quantities.items():
         menu_item = menu_items[item_id]
-        options = _pick_options(menu_item, option_ids)
+        options = pick_options(menu_item, option_ids)
         # unit_price is copied now so later menu price changes do not alter this order
         unit_price = menu_item.price + sum(o["price_delta"] for o in options)
         lines.append(
@@ -124,17 +203,20 @@ def create_order(session: Session, user: User, data: OrderCreate) -> Order:
                 unit_price=unit_price,
                 options=options,
                 note=note,
+                for_name=for_name,
             )
         )
+    if sum(line.quantity * line.unit_price for line in lines) <= 0:
+        # Nothing to pay, so it could never be paid, and the kitchen would not get it
+        raise BadRequestError("An order needs at least one item that is not free")
     order = Order(
         user_id=user.id,
         vendor_id=vendor_id,
         items=lines,
         pickup_time=pickup_time,
+        idempotency_key=key,
     )
-    repo.add(session, order)
-    session.commit()
-    return order
+    return repo.add(session, order)
 
 
 def get_order(
@@ -181,18 +263,33 @@ def _change_status(
     session: Session,
     order: Order,
     new_status: OrderStatus,
-    provider: PaymentProvider,
+    providers: PaymentProviders,
 ) -> Order:
-    """Moves the order on (the caller has locked its row). A cancelled order that was
-    paid online is refunded first; if the refund fails, nothing changes (502).
+    """Moves the order on (the caller has locked its row). The kitchen only starts on an
+    order that is paid. A cancelled order that was paid is refunded first; if the refund
+    fails, nothing changes (502).
     """
     if new_status not in ALLOWED_TRANSITIONS[order.status]:
         raise ConflictError(
             f"Cannot change an order from '{order.status.value}' to '{new_status.value}'"
         )
+    if new_status is OrderStatus.PREPARING and not payments_repo.has_paid_payment(
+        session, order.id
+    ):
+        # The board does not show these; this is for anything else that calls the API
+        raise ConflictError("This order has not been paid yet")
     if new_status is OrderStatus.CANCELLED:
-        refunds.refund_order(session, provider, order.id)
+        refunded = refunds.refund_order(session, providers, order.id)
+        if refunded is not None:  # the money is on its way: do not lose the record
+            wait_for_standby(session)
     order.status = new_status
+    now = datetime.now(UTC)
+    if new_status is OrderStatus.PREPARING:
+        order.accepted_at = now
+    elif new_status is OrderStatus.READY:
+        order.ready_at = now
+    elif new_status is OrderStatus.PICKED_UP:
+        order.picked_up_at = now
     session.commit()
     return order
 
@@ -202,18 +299,18 @@ def update_status(
     user: User,
     order_id: int,
     new_status: OrderStatus,
-    provider: PaymentProvider,
+    providers: PaymentProviders,
 ) -> Order:
     """The vendor's staff moving an order forward (or cancelling it)."""
     order = get_order(session, user, order_id, for_update=True)
     if not _manages(user, order):
         # e.g. staff looking at an order they placed themselves at another vendor
         raise ForbiddenError("Only the vendor's staff can change this order")
-    return _change_status(session, order, new_status, provider)
+    return _change_status(session, order, new_status, providers)
 
 
 def cancel_order(
-    session: Session, user: User, order_id: int, provider: PaymentProvider
+    session: Session, user: User, order_id: int, providers: PaymentProviders
 ) -> Order:
     """Cancels the order; if it was paid online, the payment is refunded in full."""
     order = get_order(session, user, order_id, for_update=True)
@@ -227,26 +324,10 @@ def cancel_order(
             raise ForbiddenError(
                 "This order is already being prepared and can no longer be cancelled"
             )
-    return _change_status(session, order, OrderStatus.CANCELLED, provider)
+    return _change_status(session, order, OrderStatus.CANCELLED, providers)
 
 
-def choose_pay_at_pickup(session: Session, user: User, order_id: int) -> Order:
-    """The customer will pay at the counter instead of online; the order then shows
-    up on the vendor's board as unpaid."""
-    order = get_order(session, user, order_id, for_update=True)
-    if order.user_id != user.id:
-        # staff and admins can see the order, but only the customer decides how to pay
-        raise ForbiddenError("Only the customer who placed the order can choose this")
-    if order.status is not OrderStatus.CONFIRMING:
-        raise ConflictError("This order is no longer waiting for payment")
-    if payments_repo.has_paid_payment(session, order.id):
-        raise ConflictError("This order is already paid")
-    order.pay_at_pickup = True
-    session.commit()
-    return order
-
-
-def _options_label(options: list[dict[str, Any]]) -> dict[str, str] | None:
+def options_label(options: list[dict[str, Any]]) -> dict[str, str] | None:
     if not options:
         return None
     return {
@@ -261,15 +342,13 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
     menu_items = {m.id: m for m in menu_repo.get_many(session, item_ids)}
     vendor_ids = {order.vendor_id for order in orders}
     vendors = {v.id: v for v in menu_repo.get_vendors(session, vendor_ids)}
-    payment_status = {
-        order_id: status.value
-        for order_id, status in payments_repo.latest_status_by_order(
-            session, [o.id for o in orders]
-        ).items()
-    }
+    payments = payments_repo.latest_by_order(session, [o.id for o in orders])
+
+    group_codes = groups_repo.codes_by_order(session, [o.id for o in orders])
 
     result = []
     for order in orders:
+        payment = payments.get(order.id)  # (status, method) of its latest payment
         lines = [
             OrderItemRead(
                 id=item.id,
@@ -279,8 +358,9 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
                 unit_price=item.unit_price,
                 subtotal=item.quantity * item.unit_price,
                 option_ids=[option["id"] for option in item.options],
-                options_label=_options_label(item.options),
+                options_label=options_label(item.options),
                 note=item.note,
+                for_name=item.for_name,
             )
             for item in sorted(order.items, key=lambda i: i.id)
         ]
@@ -294,9 +374,14 @@ def to_read(session: Session, orders: Sequence[Order]) -> list[OrderRead]:
                 vendor_name=vendors[order.vendor_id].name,
                 items=lines,
                 total=sum(line.subtotal for line in lines),
-                payment_status=payment_status.get(order.id, "unpaid"),
+                payment_status=payment[0].value if payment else "unpaid",
+                payment_method=payment[1] if payment else None,
                 pay_at_pickup=order.pay_at_pickup,
                 pickup_time=order.pickup_time,
+                accepted_at=order.accepted_at,
+                ready_at=order.ready_at,
+                picked_up_at=order.picked_up_at,
+                group_code=group_codes.get(order.id),
             )
         )
     return result

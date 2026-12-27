@@ -37,6 +37,7 @@ A campus-specific order-ahead system for NTHU vendors. Students see real-time or
 ## Capabilities and Constraints
 
 - Confirmed: multiple vendors, per-item availability, order-ahead with status tracking, pickup at the vendor.
+- Confirmed: every student raises a panda. Orders they pick up leave food for it; at 8 to 10 meals a week it grows up in one semester, moves to the student's garden, and a new one starts. It is what sets the app apart from other ordering apps in the course.
 - Planned: online payment (the `payments` module exists but is empty; provider and flow are undecided).
 - Authentication (decided): students sign in with student ID + password. Sign-up asks for a student ID (exactly 9 digits) and a password (letters and numbers only, containing both, at least 8 characters). After sign-up, a short onboarding asks the student to add a payment method and to allow notifications (for order-ready alerts). Backend `auth` module is still empty.
 - Open: the payment provider and supported methods, the scope of admin features, and the currency display format.

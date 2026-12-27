@@ -70,9 +70,10 @@ def test_restarting_keeps_changes_made_in_the_app(client: TestClient) -> None:
                 MenuItem.item_name_zh == row["item_name_zh"],
             )
         ).one()
-        # The vendor changed the price and marked it sold out in the app
+        # The vendor changed the price, marked it sold out and tagged it in the app
         item.price = row["price"] + 7
         item.is_available = False
+        item.dietary_tags = ["spicy", "egg"]
         session.commit()
 
         # What the container does on every start: nothing, since there are vendors
@@ -85,6 +86,9 @@ def test_restarting_keeps_changes_made_in_the_app(client: TestClient) -> None:
         seed_demo.run(session, PASSWORD)
         session.refresh(item)
         assert (item.price, item.is_available) == (row["price"], True)
+        # ...except the dietary tags, which only the vendor sets (the file has none)
+        assert "dietary_tags" not in row
+        assert item.dietary_tags == ["spicy", "egg"]
 
 
 def test_the_password_comes_from_the_option_or_demo_password(

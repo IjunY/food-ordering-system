@@ -16,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from app.core.config import get_settings
+from app.payments.config import get_payment_settings
 
 DOCKERFILE = Path(__file__).resolve().parents[1] / "Dockerfile"
 
@@ -32,11 +33,15 @@ def _dockerfile_cmd() -> list[str]:
 
 @pytest.fixture
 def container_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    # docker-compose injects DATABASE_URL; mimic that without touching a real DB.
+    # docker-compose injects these; mimic that without touching a real DB.
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/db")
+    monkeypatch.setenv("PAYMENT_WEBHOOK_SECRET", "test-only-0123456789-0123456789-0123")
+    monkeypatch.setenv("PAYMENT_PROVIDER", "mock")
     get_settings.cache_clear()
+    get_payment_settings.cache_clear()
     yield
     get_settings.cache_clear()
+    get_payment_settings.cache_clear()
 
 
 def test_dockerfile_cmd_loads_the_app(container_env: None) -> None:
@@ -109,6 +114,7 @@ def test_container_start_migrates_then_seeds_then_starts_the_app(
     code, steps = _start_container(tmp_path, {"DEMO_PASSWORD": "demo-password-123"})
     assert code == 0
     assert steps == [
+        "python -m scripts.wait_for_db",
         "alembic upgrade head",
         "python -m scripts.seed_demo --if-empty",
         "app started",
@@ -118,7 +124,11 @@ def test_container_start_migrates_then_seeds_then_starts_the_app(
 def test_without_demo_password_nothing_is_seeded(tmp_path: Path) -> None:
     code, steps = _start_container(tmp_path, {})
     assert code == 0
-    assert steps == ["alembic upgrade head", "app started"]
+    assert steps == [
+        "python -m scripts.wait_for_db",
+        "alembic upgrade head",
+        "app started",
+    ]
 
 
 def test_a_failed_migration_keeps_the_app_from_starting(tmp_path: Path) -> None:
@@ -126,4 +136,10 @@ def test_a_failed_migration_keeps_the_app_from_starting(tmp_path: Path) -> None:
         tmp_path, {"DEMO_PASSWORD": "demo-password-123", "FAIL_ALEMBIC": "1"}
     )
     assert code != 0
-    assert steps == ["alembic upgrade head"]
+    assert steps == ["python -m scripts.wait_for_db", "alembic upgrade head"]
+
+
+def test_without_a_database_nothing_starts(tmp_path: Path) -> None:
+    code, steps = _start_container(tmp_path, {"FAIL_PYTHON": "1"})
+    assert code != 0
+    assert steps == ["python -m scripts.wait_for_db"]

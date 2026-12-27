@@ -3,7 +3,7 @@
 from app.auth.models import User
 from app.mail.sender import Email
 
-# The app's name as the frontend shows it (frontend/js/i18n.js 'app.name')
+# The app's name as the frontend shows it (frontend/i18n/ 'app.name')
 APP_NAME_ZH = "NTHU 點餐系統"
 APP_NAME_EN = "NTHU Food Ordering"
 

@@ -4,8 +4,9 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 
 from app.auth import service
-from app.auth.dependencies import DbSession, SignedInUser
+from app.auth.dependencies import DbSession, SafeSession, SignedInUser
 from app.auth.emails import password_reset_email, signup_code_email
+from app.auth.limits import LimitsEmails, LimitsLogin
 from app.auth.models import User
 from app.auth.schemas import (
     EmailCodeRequest,
@@ -17,13 +18,18 @@ from app.auth.schemas import (
     UserRead,
     UserSignUp,
 )
-from app.auth.security import create_access_token
+from app.auth.security import create_access_token, run_password_check
+from app.core.db import run_with_db
 from app.mail.sender import Mailer, get_mailer, send_quietly
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register/send-code", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/register/send-code",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[LimitsEmails],
+)
 def send_signup_code(
     data: EmailCodeRequest,
     session: DbSession,
@@ -33,7 +39,7 @@ def send_signup_code(
     """Step 1 of signing up: emails a 6-digit code to this address.
 
     409 if the address already has an account; 429 if a code went out less than a
-    minute ago. The email goes out after the response.
+    minute ago, or after too many emails from one address (then with Retry-After). The email goes out after the response.
     """
     code = service.send_signup_code(session, data.email)
     minutes = int(service.CODE_VALID_FOR.total_seconds() // 60)
@@ -48,9 +54,17 @@ def register(data: UserSignUp, session: DbSession) -> User:
     return service.sign_up(session, data)
 
 
-@router.post("/login", response_model=TokenResponse)
-def login(data: UserLogin, request: Request, session: DbSession) -> TokenResponse:
-    user = service.authenticate(session, data.student_id, data.password)
+@router.post("/login", response_model=TokenResponse, dependencies=[LimitsLogin])
+async def login(data: UserLogin, request: Request) -> TokenResponse:
+    """429 after too many wrong passwords, with the seconds to wait in Retry-After."""
+    found = await run_with_db(
+        request, lambda session: service.find_account(session, data.student_id)
+    )
+    # The database is free for others again. If the password changes right now, the
+    # token below is already out of date (token_version), so it does not work.
+    user = await run_password_check(
+        request, lambda: service.check_login(found, data.password)
+    )
     return _token_response(user, request)
 
 
@@ -62,7 +76,7 @@ def me(user: SignedInUser) -> User:
 
 @router.post("/change-password", response_model=TokenResponse)
 def change_password(
-    data: PasswordChange, request: Request, session: DbSession, user: SignedInUser
+    data: PasswordChange, request: Request, session: SafeSession, user: SignedInUser
 ) -> TokenResponse:
     """Every token issued before this stops working; use the one returned here.
 
@@ -75,7 +89,11 @@ def change_password(
     return _token_response(user, request)
 
 
-@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[LimitsEmails],
+)
 def forgot_password(
     data: PasswordResetRequest,
     request: Request,
@@ -103,7 +121,7 @@ def forgot_password(
 
 @router.post("/reset-password", response_model=TokenResponse)
 def reset_password(
-    data: PasswordResetConfirm, request: Request, session: DbSession
+    data: PasswordResetConfirm, request: Request, session: SafeSession
 ) -> TokenResponse:
     """Sets the new password from an emailed link and signs the user in."""
     user = service.reset_password(session, data.token, data.new_password)
@@ -112,6 +130,9 @@ def reset_password(
 
 def _token_response(user: User, request: Request) -> TokenResponse:
     token = create_access_token(
-        user.id, request.app.state.app_settings, token_version=user.token_version
+        user.id,
+        request.app.state.app_settings,
+        token_version=user.token_version,
+        role=user.role,
     )
     return TokenResponse(access_token=token, user=UserRead.model_validate(user))
